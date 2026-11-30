@@ -113,6 +113,33 @@ estimates before a run how many location episodes fall inside each
 variable's years and region; it counts episodes at either level, because it
 looks only at dates and locations.
 
+### Exposure windows
+
+A participant's value covers every day of their location episodes. To get
+values for specific periods instead (the trimesters of a pregnancy, the year
+before a diagnosis, each calendar year), give `ss_link()` a `windows` table
+with one row per participant and window:
+
+```{r, eval = FALSE}
+windows <- data.frame(
+  pid       = c("P1", "P1", "P2"),
+  window    = c("T1", "T2", "T1"),
+  startDate = as.Date(c("2015-03-01", "2015-06-01", "2016-02-01")),
+  endDate   = as.Date(c("2015-05-31", "2015-08-31", "2016-04-30"))
+)
+by_window <- ss_link(cohort, "faqsd", windows = windows)
+```
+
+The result has one row per row of `windows`, in its order: `pid`, `window`
+and the exposures, each averaged over the participant's location episodes
+within that window, weighted by contributing days as above. Both dates of a
+window are included; windows of one participant may overlap (each trimester
+and the whole pregnancy). A window that no location episode of its
+participant overlaps, or whose id is not in the cohort, keeps its row with
+missing values, and a warning says how many there are.
+`attr(by_window, "coverage")` then counts windows. `windows` can also be the
+path of a CSV or Parquet file; it needs the participant level.
+
 ## 5. Link your cohort
 
 A cohort has one row per location episode with the columns `pid`,

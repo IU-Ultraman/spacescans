@@ -351,6 +351,30 @@ if (is.null(value)) {
           if (!any(k)) NA_real_ else sum(days[k] * vals[k]) / sum(days[k])
         }, numeric(1), USE.NAMES = FALSE)
       }
+      # Exposure windows: one row per row of the windows table; each value is the mean of
+      # the participant's episode values weighted by the days each episode shares with the
+      # window (start and end included), NA when no episode shares a day.
+      win <- NULL
+      if (!is.null(args$windows)) {
+        if (!identical(level, "participant")) {
+          fail("config", "windows give one row per participant and window; they need output_level='participant' (the default)")
+        }
+        win <- read_parquet(args$windows)
+        seen$windows_columns <- names(win)
+        seen$windows_types <- vapply(win, function(x) class(x)[1], "")
+        seen$windows_mode <- as.character(file.info(args$windows)$mode)
+        seen$windows_rows <- nrow(win)
+        if (isTRUE(sc$bad_windows)) win <- win[rev(seq_len(nrow(win))), , drop = FALSE]
+      }
+      per_window <- function(vals) {
+        vapply(seq_len(nrow(win)), function(r) {
+          shared <- pmin(as.Date(co$endDate), as.Date(win$endDate[r])) -
+            pmax(as.Date(co$startDate), as.Date(win$startDate[r])) + 1
+          shared <- as.numeric(shared)
+          k <- co$pid == win$pid[r] & !is.na(vals) & !is.na(shared) & shared > 0
+          if (!any(k)) NA_real_ else sum(shared[k] * vals[k]) / sum(shared[k])
+        }, numeric(1), USE.NAMES = FALSE)
+      }
       cols <- list()
       feats <- list()
       cov <- list()
@@ -365,12 +389,12 @@ if (is.null(value)) {
              text = "[overlap_fast] tile 50/100 ( 50.0%)")
         emit("step_end", step = paste0("c3_", v), rc = 0L, seconds = 0.1, maxrss_bytes = 1e8)
         na_frac <- as.numeric(sc$na_frac[[v]] %||% 0)
-        has <- rep(FALSE, if (level == "participant") length(pids) else n)
+        has <- rep(FALSE, if (!is.null(win)) nrow(win) else if (level == "participant") length(pids) else n)
         for (c in vc) {
           name <- if (level == "episode" && c %in% reserved) paste0(c, "_", v, "_dup") else c
           vals <- round(seq_len(n) / 7 + i, 4)
           if (na_frac > 0) vals[seq_len(floor(n * na_frac))] <- NA
-          if (level == "participant") vals <- per_participant(vals)
+          if (!is.null(win)) vals <- per_window(vals) else if (level == "participant") vals <- per_participant(vals)
           has <- has | !is.na(vals)
           cols[[name]] <- vals
           # A custom column's row comes from the user's definition (label, unit, description),
@@ -391,7 +415,11 @@ if (is.null(value)) {
           }
         }
         with_value <- sum(has)
-        cov[[length(cov) + 1L]] <- if (level == "participant" && !identical(sc$coverage_shape, "patients")) {
+        cov[[length(cov) + 1L]] <- if (!is.null(win)) {
+          list(variable = v, experiment = v, windows = nrow(win), with_value = with_value,
+               pct = round(100 * with_value / nrow(win), 2), participants = length(unique(win$pid)),
+               episodes = n)
+        } else if (level == "participant" && !identical(sc$coverage_shape, "patients")) {
           list(variable = v, experiment = v, participants = length(pids), with_value = with_value,
                pct = round(100 * with_value / length(pids), 2), episodes = n)
         } else if (level == "participant") {
@@ -404,7 +432,12 @@ if (is.null(value)) {
         steps[[length(steps) + 1L]] <- list(name = paste0("c3_", v), status = "ran", seconds = 0.1,
                                             rc = 0L, maxrss_bytes = 1e8, cache_key = paste0("key_", v))
       }
-      if (level == "participant") {
+      if (!is.null(win)) {
+        ex <- data.frame(pid = win$pid, window = win$window, stringsAsFactors = FALSE)
+        for (nm in names(cols)) ex[[nm]] <- cols[[nm]]
+        exp_path <- file.path(args$run_dir, "exposures.parquet")
+        write_parquet(ex, exp_path)
+      } else if (level == "participant") {
         ex <- data.frame(pid = pids, stringsAsFactors = FALSE)
         for (nm in names(cols)) ex[[nm]] <- cols[[nm]]
         exp_path <- file.path(args$run_dir, "exposures.parquet")
@@ -429,6 +462,16 @@ if (is.null(value)) {
                   features = feat_path, coverage = cov, steps = steps,
                   failed = as.list(unlist(sc$failed)), skipped = list(),
                   warnings = sc$warnings %||% list(), provenance = prov_path)
+      if (!is.null(win)) {
+        unknown <- sum(!win$pid %in% co$pid)
+        out$windows <- list(windows = nrow(win), window_participants = length(unique(win$pid)),
+                            windows_unknown_pid = unknown, episodes = n)
+        if (unknown > 0) {
+          out$warnings <- c(out$warnings, list(list(
+            code = "windows_unknown_pid", rows = unknown,
+            message = sprintf("%d window row(s) name a participant id that is not in the cohort; they have no values (check that both tables spell ids the same way)", unknown))))
+        }
+      }
       # Track A's bridge echoes the level as `level`; `echo_name` tests the alternative name.
       if (!isTRUE(sc$ignore_level) && !isTRUE(sc$no_level_echo)) out[[sc$echo_name %||% "level"]] <- level
       out

@@ -510,3 +510,137 @@ test_that("no participant id reaches job.json or the request", {
   expect_equal(job$meta$output_level, "participant")
   expect_equal(job$meta$participants, 4L)
 })
+
+# --- exposure windows -----------------------------------------------------------
+
+# Windows for fake_cohort()'s participants: A (episodes 1-2) twice, C (episodes 4-5)
+# once, and Z, who is not in the cohort.
+fake_windows <- function() {
+  data.frame(
+    pid = c("A", "A", "C", "Z"),
+    window = c("first", "second", "first", "first"),
+    startDate = as.Date(c("2015-01-01", "2015-07-01", "2015-06-01", "2015-01-01")),
+    endDate = as.Date(c("2015-06-30", "2015-12-31", "2015-08-31", "2015-06-30")),
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("ss_link(windows = ) returns one row per participant and window, in the table's order", {
+  dir <- local_fake_bridge()
+  w <- fake_windows()
+  warns <- capture_warnings(res <- link(windows = w))
+  expect_match(warns, "1 window row\\(s\\) name a participant id that is not in the cohort", all = FALSE)
+  expect_match(warns, "only 75.0% of windows got a ndi value", all = FALSE)      # Z's window has none
+  expect_length(warns, 3L)
+  expect_s3_class(res, "data.frame")
+  expect_equal(names(res), c("pid", "window", "ndi", "NatWalkInd"))
+  expect_equal(res$pid, w$pid)
+  expect_equal(res$window, w$window)
+  # the fake weights each episode by the days it shares with the window
+  ep <- round(seq_len(6) / 7 + 1, 4)
+  expect_equal(res$ndi[1], (181 * ep[1] + 151 * ep[2]) / (181 + 151))   # A, Jan-Jun: both episodes
+  expect_equal(res$ndi[3], (ep[4] + ep[5]) / 2)                         # C, Jun-Aug: both cover it all
+  expect_true(is.na(res$ndi[4]))                                        # Z has no episode
+  expect_equal(attr(res, "output_level"), "participant")
+  cov <- attr(res, "coverage")
+  expect_equal(names(cov)[1:4], c("variable", "windows", "with_value", "pct"))
+  expect_equal(cov$windows, c(4L, 4L))
+  expect_equal(cov$with_value, c(3L, 3L))
+  expect_equal(attr(res, "windows")$windows, 4L)
+  info <- attr(res, "spacescans")
+  expect_equal(info$rows, 4L)
+  expect_equal(info$episodes, 6L)
+})
+
+test_that("only the four window columns reach Python, as text ids and labels and dates", {
+  dir <- local_fake_bridge()
+  w <- fake_windows()
+  w$note <- c("x", "y", "z", "q")            # an extra column never leaves R
+  suppressWarnings(link(windows = w))
+  req <- last_request(dir, "link")
+  seen <- attr(req, "seen")
+  expect_equal(basename(req$args$windows), "windows.parquet")
+  expect_equal(seen$windows_columns, c("pid", "window", "startDate", "endDate"))
+  expect_equal(unname(seen$windows_types), c("character", "character", "Date", "Date"))
+  expect_equal(seen$windows_mode, "600")
+  expect_equal(seen$windows_rows, 4L)
+  expect_equal(req$args$output_level, "participant")
+})
+
+test_that("pid and window keep the user's types, and text dates and a PATID column are accepted", {
+  dir <- local_fake_bridge()
+  co <- fake_cohort()
+  co$pid <- c(101L, 101L, 7L, 55L, 55L, 9L)
+  w <- data.frame(PATID = c(101L, 101L, 55L), window = c(1L, 2L, 1L),
+                  startDate = c("1/1/2015", "7/1/2015", "6/1/2015"),
+                  endDate = c("6/30/2015", "12/31/2015", "8/31/2015"))
+  res <- link(co, "ndi", windows = w)
+  expect_identical(res$pid, c(101L, 101L, 55L))
+  expect_identical(res$window, c(1L, 2L, 1L))
+  expect_equal(names(res), c("pid", "window", "ndi"))
+  expect_false(anyNA(res$ndi))
+})
+
+test_that("a windows file is read like a cohort file", {
+  dir <- local_fake_bridge()
+  path <- withr::local_tempfile(fileext = ".csv")
+  w <- fake_windows()[1:3, ]
+  w$pid <- c("A", "A", "C")
+  utils::write.csv(w, path, row.names = FALSE)
+  res <- link(windows = path)
+  expect_equal(res$window, c("first", "second", "first"))
+  expect_error(link(windows = file.path(tempdir(), "no-such-windows.csv")), "Windows file not found",
+               class = "spacescans_error_cohort")
+})
+
+test_that("a windows table is checked in R, with row numbers and no values", {
+  dir <- local_fake_bridge()
+  w <- fake_windows()
+  bad <- w
+  bad$window[2] <- "first"                         # A has "first" twice
+  bad$endDate[3] <- as.Date("2015-01-01")          # ends before it starts
+  bad$pid[4] <- NA
+  e <- tryCatch(link(windows = bad), error = identity)
+  expect_s3_class(e, "spacescans_error_cohort")
+  msg <- conditionMessage(e)
+  expect_match(msg, "The windows table cannot be used")
+  expect_match(msg, "same window label is repeated for one participant in row 2")
+  expect_match(msg, "endDate before startDate in row 3")
+  expect_match(msg, "Missing pid in row 4")
+  expect_false(grepl("2015-01-01|first", msg))
+  expect_null(last_request(dir, "link"))           # nothing was sent
+  expect_error(link(windows = w[c("pid", "startDate", "endDate")]), "Missing column\\(s\\): window",
+               class = "spacescans_error_cohort")
+  blank <- w
+  blank$startDate[1] <- NA
+  expect_error(link(windows = blank), "startDate is blank in row 1", class = "spacescans_error_cohort")
+  expect_error(link(windows = w[0, ]), "The windows table has no rows", class = "spacescans_error_cohort")
+  expect_error(link(windows = 1:3), "`windows` must be a data frame", class = "spacescans_error_cohort")
+})
+
+test_that("windows need the participant level", {
+  dir <- local_fake_bridge()
+  expect_error(link(windows = fake_windows(), output_level = "episode"),
+               "windows give one row per participant and window", class = "spacescans_error_config")
+  expect_null(last_request(dir, "link"))
+})
+
+test_that("a windows result that does not match the table sent is an internal error", {
+  dir <- local_fake_bridge(list(link = list(bad_windows = TRUE)))
+  e <- tryCatch(suppressWarnings(link(windows = fake_windows())), error = identity)
+  expect_s3_class(e, "spacescans_error_internal")
+  expect_match(conditionMessage(e), "expected 4 windows in the order of the windows table")
+  unlink(e$run_dir, recursive = TRUE)
+})
+
+test_that("a low linkage rate with windows counts windows, and job.json holds only their number", {
+  dir <- local_fake_bridge(list(link = list(na_frac = list(walkability = 1))))
+  rd <- withr::local_tempfile()
+  w <- fake_windows()[1:3, ]
+  expect_warning(res <- link(windows = w, run_dir = rd, keep = TRUE),
+                 "only 0.0% of windows got a walkability value")
+  job <- jsonlite::read_json(file.path(rd, "job.json"))
+  expect_equal(job$meta$windows, 3L)
+  expect_false(any(grepl("first|second|2015-0", readLines(file.path(rd, "job.json")))))
+  expect_true(file.exists(file.path(rd, "windows.parquet")))
+})

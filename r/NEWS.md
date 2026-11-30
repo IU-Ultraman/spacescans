@@ -1,3 +1,24 @@
+# spacescans (development version)
+
+## New features
+
+* Exposure windows. `ss_link()` takes `windows`: a data frame, or the path
+  of a CSV or Parquet file, with the columns `pid` (or `PATID`), `window`,
+  `startDate` and `endDate`, one row per participant and window (the
+  trimesters of a pregnancy, the year before a diagnosis, each calendar
+  year). The result then has one row per row of `windows`, in its order:
+  `pid` and `window` (with the types of your table) and the exposures, each
+  averaged over the participant's location episodes within that window,
+  weighted by contributing days. Windows of one participant may overlap. A
+  window without a location episode, or with an id that is not in the
+  cohort, keeps its row with missing values, and a warning says how many
+  there are. `attr(res, "coverage")` counts windows and
+  `attr(res, "windows")` holds the counts of the cut. The windows table is
+  checked in R like the cohort (problems are reported with row numbers,
+  never values), and only its four columns are written to the run
+  directory. `windows` needs `output_level = "participant"` and is the last
+  argument of `ss_link()`.
+
 # spacescans 0.3.5
 
 ## New features

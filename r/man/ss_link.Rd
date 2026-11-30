@@ -21,7 +21,8 @@ ss_link(
   keep = FALSE,
   run_dir = NULL,
   wait = TRUE,
-  workers = NULL
+  workers = NULL,
+  windows = NULL
 )
 }
 \arguments{
@@ -82,6 +83,13 @@ not do: the spatial computation of every catalog source (polygon overlap,
 raster weights, nearest-feature distances) and the decoding of the ACAG
 NetCDF and TEMIS HDF4 files. Default \code{NULL}, one process. The result is
 the same with any number; each worker adds memory.}
+
+\item{windows}{Exposure windows: a data frame, or the path of a CSV or
+Parquet file, with the columns \code{pid} (or \code{PATID}), \code{window},
+\code{startDate} and \code{endDate}, one row per participant and window (see
+Details). Needs \code{output_level = "participant"}. Only these four columns
+are written to the run directory (\code{windows.parquet}). Default \code{NULL}:
+one row per participant over all their location episodes.}
 }
 \value{
 Participant level: a data frame with \code{pid} and one column per
@@ -93,7 +101,12 @@ variable, the rows of the result, the rows with a value and their
 percentage; participants or episodes, by level), \code{provenance}
 (versions, code fingerprint, data receipts, cache keys, threads,
 workers, platform; no cohort values) and \code{spacescans} (steps, failed and skipped
-sources, warnings). With \code{wait = FALSE}, a job.
+sources, warnings). With \code{windows}: a data frame with \code{pid}, \code{window}
+(both with the types of your windows table) and one column per exposure,
+one row per row of \code{windows}; \code{coverage} then counts windows, and the
+attribute \code{windows} holds the counts of the cut (windows, their
+participants, windows without a location episode). With \code{wait = FALSE},
+a job.
 }
 \description{
 Computes exposures for every location episode of a cohort and returns
@@ -128,6 +141,23 @@ the species minus the participant's mean of its biomass part (\verb{_bm}).
 With \code{output_level = "episode"} the result is the cohort itself with the
 exposure columns added, one row per location episode, as in spacescans
 0.2.
+
+\strong{Exposure windows.} By default a participant's value covers every day
+of their location episodes. \code{windows} names the periods you need instead,
+per participant: the trimesters of a pregnancy, the year before a
+diagnosis, each calendar year of follow-up. It is a table with one row per
+participant and window and the columns \code{pid} (or \code{PATID}), \code{window} (a
+label, unique within a participant), \code{startDate} and \code{endDate} (both days
+included, written like the cohort's dates). The result then has one row
+per row of \code{windows}, in its order: \code{pid}, \code{window} and the variables,
+each the mean over the participant's location episodes within that
+window, weighted by contributing days as above. Windows of one participant
+may overlap (a trimester and the whole pregnancy). A window that no
+location episode of its participant overlaps, or whose id is not in the
+cohort, keeps its row with missing values (and a warning says how many).
+Location episodes are cut to the windows before the pipeline runs, so the
+spatial computation runs once per piece; participants without a window
+are not in the result.
 
 What happens, in order:
 \enumerate{
@@ -173,6 +203,12 @@ res <- ss_link(cohort, c("ndi", "walkability"))      # one row per participant
 attr(res, "coverage")                                # linkage rates
 attr(res, "features")
 ep <- ss_link(cohort, "ndi", output_level = "episode")  # one row per location episode
+# one row per participant and trimester
+trimesters <- data.frame(
+  pid = c("A", "A", "A"), window = c("T1", "T2", "T3"),
+  startDate = as.Date(c("2015-03-01", "2015-06-01", "2015-09-01")),
+  endDate = as.Date(c("2015-05-31", "2015-08-31", "2015-12-05")))
+tri <- ss_link(cohort, "faqsd", windows = trimesters)
 }
 }
 \seealso{

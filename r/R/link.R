@@ -32,6 +32,23 @@
 #' exposure columns added, one row per location episode, as in spacescans
 #' 0.2.
 #'
+#' **Exposure windows.** By default a participant's value covers every day
+#' of their location episodes. `windows` names the periods you need instead,
+#' per participant: the trimesters of a pregnancy, the year before a
+#' diagnosis, each calendar year of follow-up. It is a table with one row per
+#' participant and window and the columns `pid` (or `PATID`), `window` (a
+#' label, unique within a participant), `startDate` and `endDate` (both days
+#' included, written like the cohort's dates). The result then has one row
+#' per row of `windows`, in its order: `pid`, `window` and the variables,
+#' each the mean over the participant's location episodes within that
+#' window, weighted by contributing days as above. Windows of one participant
+#' may overlap (a trimester and the whole pregnancy). A window that no
+#' location episode of its participant overlaps, or whose id is not in the
+#' cohort, keeps its row with missing values (and a warning says how many).
+#' Location episodes are cut to the windows before the pipeline runs, so the
+#' spatial computation runs once per piece; participants without a window
+#' are not in the result.
+#'
 #' What happens, in order:
 #' 1. The Python bridge is checked once per session (versions, protocol).
 #' 2. The cohort is checked in R: `cols` maps your column names; `PATID` in
@@ -110,6 +127,12 @@
 #' @param wait `TRUE` (default) waits for the result; `FALSE` returns a job
 #'   at once (see [ss_job_status()]). Only a job with an explicit `run_dir`
 #'   survives the R session.
+#' @param windows Exposure windows: a data frame, or the path of a CSV or
+#'   Parquet file, with the columns `pid` (or `PATID`), `window`,
+#'   `startDate` and `endDate`, one row per participant and window (see
+#'   Details). Needs `output_level = "participant"`. Only these four columns
+#'   are written to the run directory (`windows.parquet`). Default `NULL`:
+#'   one row per participant over all their location episodes.
 #' @return Participant level: a data frame with `pid` and one column per
 #'   exposure, one row per participant (a data.table when `cohort` is one).
 #'   Episode level: the cohort data frame with the exposure columns added.
@@ -119,7 +142,12 @@
 #'   percentage; participants or episodes, by level), `provenance`
 #'   (versions, code fingerprint, data receipts, cache keys, threads,
 #'   workers, platform; no cohort values) and `spacescans` (steps, failed and skipped
-#'   sources, warnings). With `wait = FALSE`, a job.
+#'   sources, warnings). With `windows`: a data frame with `pid`, `window`
+#'   (both with the types of your windows table) and one column per exposure,
+#'   one row per row of `windows`; `coverage` then counts windows, and the
+#'   attribute `windows` holds the counts of the cut (windows, their
+#'   participants, windows without a location episode). With `wait = FALSE`,
+#'   a job.
 #' @seealso [ss_coverage()] estimates, per location episode, how much of the
 #'   cohort a variable covers before you link.
 #' @examples
@@ -129,6 +157,12 @@
 #' attr(res, "coverage")                                # linkage rates
 #' attr(res, "features")
 #' ep <- ss_link(cohort, "ndi", output_level = "episode")  # one row per location episode
+#' # one row per participant and trimester
+#' trimesters <- data.frame(
+#'   pid = c("A", "A", "A"), window = c("T1", "T2", "T3"),
+#'   startDate = as.Date(c("2015-03-01", "2015-06-01", "2015-09-01")),
+#'   endDate = as.Date(c("2015-05-31", "2015-08-31", "2015-12-05")))
+#' tri <- ss_link(cohort, "faqsd", windows = trimesters)
 #' }
 #' @export
 ss_link <- function(cohort, variables, output_level = c("participant", "episode"),
@@ -136,7 +170,7 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
                     raster_res_m = 25L, custom = NULL, cols = NULL, cache = TRUE,
                     threads = NULL, memory_limit = NULL, on_error = c("stop", "continue"),
                     progress = interactive(), keep = FALSE, run_dir = NULL, wait = TRUE,
-                    workers = NULL) {
+                    workers = NULL, windows = NULL) {
   output_level <- .ss_choice(output_level, .ss_output_levels, "output_level")
   on_error <- .ss_choice(on_error, c("stop", "continue"), "on_error")
   buffer_m <- .ss_whole(buffer_m, "buffer_m", min = 1)   # the bridge and link need >= 1
@@ -148,6 +182,14 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   wanted <- .ss_link_variables(variables, list(), custom = length(items) > 0L)
   user <- .ss_cohort_input(cohort, cols)
   prepared <- .ss_prepare_cohort(user, cols)
+  win <- NULL
+  if (!is.null(windows)) {
+    if (!identical(output_level, "participant")) {
+      .ss_abort("config", paste0("windows give one row per participant and window; they need ",
+                                 "output_level = \"participant\" (the default)."))
+    }
+    win <- .ss_prepare_windows(.ss_windows_input(windows))
+  }
 
   data_dir <- .ss_dir_value(data_dir, "data_dir")
   .ss_hello()
@@ -166,9 +208,13 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
     if (own_dir) unlink(rd, recursive = TRUE)
     stop(e)
   })
+  windows_path <- if (!is.null(win)) tryCatch(.ss_write_windows(win$df, rd), error = function(e) {
+    if (own_dir) unlink(rd, recursive = TRUE)
+    stop(e)
+  })
   args <- list(
     cohort = cohort_path, variables = I(variables), custom = .ss_named(custom_map),
-    output_level = output_level,
+    output_level = output_level, windows = windows_path,
     data_dir = data_dir, run_dir = rd, buffer_m = buffer_m, raster_res_m = raster_res_m,
     cache_dir = cache_dir, executor = "subprocess", threads = threads,
     memory_limit = memory_limit, workers = workers, on_error = on_error,
@@ -180,6 +226,7 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   # job.json holds counts and settings only, never cohort values.
   meta <- list(variables = I(variables),
                output_level = output_level, n = prepared$n, participants = prepared$n_patients,
+               windows = if (!is.null(win)) win$n,
                buffer_m = buffer_m, raster_res_m = raster_res_m, cols = as.list(prepared$map),
                keep = isTRUE(keep))
   meta <- meta[!vapply(meta, is.null, logical(1))]
@@ -191,6 +238,7 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
       stop(e)
     })
   .ss_link_remember_cohort(job, user, prepared)
+  job$windows <- win           # in memory only, like the cohort
   job$meta_finish <- .ss_link_finish
   job$remove_on_success <- !isTRUE(keep)
   if (!isTRUE(wait)) return(job)
@@ -351,7 +399,12 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   }
   ex <- as.data.frame(nanoparquet::read_parquet(path), stringsAsFactors = FALSE)
   level <- .ss_link_level(job, value, ex)
-  built <- if (identical(level, "participant")) .ss_link_participants(job, ex) else .ss_link_episodes(job, ex)
+  windowed <- !is.null(job$windows) || !is.null(job$meta$windows)
+  built <- if (windowed) .ss_link_windows(job, ex) else if (identical(level, "participant")) {
+    .ss_link_participants(job, ex)
+  } else {
+    .ss_link_episodes(job, ex)
+  }
   out <- built$out
   dt <- built$dt
   features <- if (is.character(value$features) && file.exists(value$features)) {
@@ -360,7 +413,7 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   } else {
     .ss_records_df(value$features)
   }
-  coverage <- .ss_coverage_df(value$coverage, level = level)
+  coverage <- .ss_coverage_df(value$coverage, level = level, unit = if (windowed) "windows")
   provenance <- if (is.character(value$provenance) && file.exists(value$provenance)) {
     jsonlite::read_json(value$provenance, simplifyVector = TRUE)
   } else {
@@ -377,13 +430,14 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   )
   attrs <- list(features = features, coverage = coverage, provenance = provenance,
                 output_level = level, spacescans = info_attr)
+  if (windowed) attrs$windows <- value$windows
   for (nm in names(attrs)) {
     if (dt) .ss_dt("setattr")(out, nm, attrs[[nm]]) else attr(out, nm) <- attrs[[nm]]
   }
   # R's cohort check already warned about blank dates when it had the cohort.
   .ss_link_warnings(coverage, value, failed, skipped,
                     skip = c("low_match", if (!is.null(job$cohort)) "cohort_date_missing"),
-                    level = level)
+                    level = if (windowed) "window" else level)
   out
 }
 
@@ -482,6 +536,51 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   list(out = out, dt = dt)
 }
 
+# Exposure windows: one row per row of the windows table, in its order,
+# `pid` and `window` then the variables. The keys must be exactly the ones
+# sent; both columns get back the types the user's windows table had (text
+# when the job was attached without it, read from windows.parquet).
+.ss_link_windows <- function(job, ex) {
+  if (!all(c("pid", "window") %in% names(ex)) || "episode_id" %in% names(ex)) {
+    .ss_abort("internal", "The windows exposures table must have pid and window columns and no episode_id.",
+              run_dir = job$run_dir)
+  }
+  win <- job$windows
+  if (is.null(win)) {
+    path <- file.path(job$run_dir, "windows.parquet")
+    if (file.exists(path)) {
+      stored <- as.data.frame(nanoparquet::read_parquet(path), stringsAsFactors = FALSE)
+      win <- list(df = stored, pid_values = stored$pid, window_values = stored$window)
+    }
+  }
+  pid <- .ss_pid_chr(ex$pid)
+  label <- .ss_pid_chr(ex$window)
+  n_want <- if (!is.null(win)) nrow(win$df) else job$meta$windows
+  same <- if (!is.null(win)) {
+    identical(pid, as.character(win$df$pid)) && identical(label, as.character(win$df$window))
+  } else {
+    is.null(n_want) || length(pid) == n_want
+  }
+  if (!same) {
+    .ss_abort("internal", sprintf(paste0(
+      "The windows exposures table does not match the windows table: expected %s windows in the ",
+      "order of the windows table, got %d rows."), format(n_want %||% "?"), length(pid)),
+      run_dir = job$run_dir)
+  }
+  ex$pid <- if (!is.null(win)) win$pid_values else pid
+  ex$window <- if (!is.null(win)) win$window_values else label
+  out <- ex[, c("pid", "window", setdiff(names(ex), c("pid", "window"))), drop = FALSE]
+  rownames(out) <- NULL
+  cohort <- job$cohort
+  dt <- inherits(cohort, "data.table") && isNamespaceLoaded("data.table")
+  if (dt) {
+    out <- .ss_dt("as.data.table")(out)
+  } else if (inherits(cohort, "tbl_df") && isNamespaceLoaded("tibble")) {
+    out <- getExportedValue("tibble", "as_tibble")(out)
+  }
+  list(out = out, dt = dt)
+}
+
 # A data.table function, looked up only when a data.table was passed in (so
 # its namespace is loaded); spacescans does not depend on data.table.
 .ss_dt <- function(name) getExportedValue("data.table", name)
@@ -518,11 +617,11 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
 
 # Coverage (linkage-rate) rows as a data frame: variable, then the counts of
 # the output level (episodes or participants, with_value) and pct, the share
-# of the output table's rows with a value. At participant level a bridge that
+# of the output table's rows with a value (`unit` names another row unit: windows). At participant level a bridge that
 # reports participants as `patients` / `patients_with_value` gets them under
 # the participant names.
-.ss_coverage_df <- function(x, level = "episode") {
-  unit <- if (identical(level, "participant")) "participants" else "episodes"
+.ss_coverage_df <- function(x, level = "episode", unit = NULL) {
+  unit <- unit %||% if (identical(level, "participant")) "participants" else "episodes"
   if (is.null(x) || !length(x)) {
     df <- data.frame(variable = character(), n = integer(), with_value = integer(), pct = numeric())
     names(df)[2] <- unit
@@ -535,7 +634,7 @@ ss_link <- function(cohort, variables, output_level = c("participant", "episode"
   }
   if (!"pct" %in% names(df) && "coverage_pct" %in% names(df)) df$pct <- df$coverage_pct
   for (col in intersect(c("pct", "coverage_pct"), names(df))) df[[col]] <- as.numeric(df[[col]])
-  if (identical(level, "participant") && !"participants" %in% names(df) && "patients" %in% names(df)) {
+  if (identical(unit, "participants") && !"participants" %in% names(df) && "patients" %in% names(df)) {
     df$participants <- df$patients
     if ("patients_with_value" %in% names(df)) {
       df$with_value <- df$patients_with_value

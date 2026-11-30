@@ -161,6 +161,49 @@
   list(dates = NULL, bad = bad)
 }
 
+# Date columns given as Date, date-time or text, converted to Date. `raw` is
+# a named list of the columns and `shown` the user's name of each (for
+# messages). Text columns share one format. Returns list(conv = the columns
+# that could be converted, issues, warn); a column with an issue is absent
+# from conv.
+.ss_convert_dates <- function(raw, shown) {
+  conv <- list()
+  issues <- list()
+  warn <- character()
+  is_text <- vapply(raw, function(x) is.character(x) || is.factor(x), logical(1))
+  for (dc in names(raw)) {
+    x <- raw[[dc]]
+    if (inherits(x, "Date")) {
+      conv[[dc]] <- as.Date(x)
+    } else if (inherits(x, c("POSIXct", "POSIXlt"))) {
+      tz <- attr(as.POSIXlt(x), "tzone")[1]
+      conv[[dc]] <- as.Date(as.POSIXct(x), tz = if (is.null(tz) || !nzchar(tz)) "" else tz)
+      warn <- c(warn, sprintf(
+        "%s holds date-times; they were converted to dates in their own time zone (episodes are whole days).",
+        shown[[dc]]))
+    } else if (!is_text[[dc]]) {
+      issues[[length(issues) + 1L]] <- .ss_issue("date_type", sprintf(
+        "%s must be a Date, a date-time or text such as 2017-08-19 or 8/19/2017.", shown[[dc]]))
+    }
+  }
+  text_cols <- names(raw)[is_text]
+  if (length(text_cols)) {
+    td <- .ss_text_dates(raw[text_cols])
+    if (is.null(td$bad)) {
+      conv[text_cols] <- td$dates
+    } else {
+      for (i in seq_along(text_cols)) {
+        if (any(td$bad[[i]])) {
+          issues[[length(issues) + 1L]] <- .ss_issue("date_format", sprintf(
+            "%s: dates must use one format in both date columns, 2017-08-19 (ISO, preferred) or 8/19/2017; %s do not.",
+            shown[[text_cols[i]]], .ss_rows_text(td$bad[[i]])), td$bad[[i]])
+        }
+      }
+    }
+  }
+  list(conv = conv, issues = issues, warn = warn)
+}
+
 # Check and convert the cohort. Returns list(df = the 5 columns, n,
 # n_patients, map); raises spacescans_error_cohort listing every problem.
 .ss_prepare_cohort <- function(df, cols = NULL) {
@@ -189,39 +232,11 @@
   if (length(date_cols) && n > 0L) {
     raw <- lapply(map[date_cols], function(col) df[[col]])
     names(raw) <- date_cols
-    is_text <- vapply(raw, function(x) is.character(x) || is.factor(x), logical(1))
-    conv <- list()
-    for (dc in date_cols) {
-      x <- raw[[dc]]
-      if (inherits(x, "Date")) {
-        conv[[dc]] <- as.Date(x)
-      } else if (inherits(x, c("POSIXct", "POSIXlt"))) {
-        tz <- attr(as.POSIXlt(x), "tzone")[1]
-        conv[[dc]] <- as.Date(as.POSIXct(x), tz = if (is.null(tz) || !nzchar(tz)) "" else tz)
-        warn <- c(warn, sprintf(
-          "%s holds date-times; they were converted to dates in their own time zone (episodes are whole days).",
-          map[[dc]]))
-      } else if (!is_text[[dc]]) {
-        add(.ss_issue("date_type", sprintf(
-          "%s must be a Date, a date-time or text such as 2017-08-19 or 8/19/2017.", map[[dc]])))
-      }
-    }
-    text_cols <- date_cols[is_text]
-    if (length(text_cols)) {
-      td <- .ss_text_dates(raw[text_cols])
-      if (is.null(td$bad)) {
-        conv[text_cols] <- td$dates
-      } else {
-        for (i in seq_along(text_cols)) {
-          if (any(td$bad[[i]])) {
-            add(.ss_issue("date_format", sprintf(
-              "%s: dates must use one format in both date columns, 2017-08-19 (ISO, preferred) or 8/19/2017; %s do not.",
-              map[[text_cols[i]]], .ss_rows_text(td$bad[[i]])), td$bad[[i]]))
-          }
-        }
-      }
-    }
-    for (dc in names(conv)) {
+    dates <- .ss_convert_dates(raw, map)
+    conv <- dates$conv
+    for (issue in dates$issues) add(issue)
+    warn <- c(warn, dates$warn)
+    for (dc in date_cols[date_cols %in% names(conv)]) {
       blank <- is.na(conv[[dc]])
       if (any(blank)) {
         warn <- c(warn, sprintf("%s is blank in %s; those episodes get no exposure values (static or time-varying).",
@@ -266,6 +281,121 @@
 .ss_write_cohort <- function(five, run_dir) {
   path <- file.path(run_dir, "cohort.parquet")
   nanoparquet::write_parquet(five, path)
+  Sys.chmod(path, "0600", use_umask = FALSE)
+  path
+}
+
+# --- exposure windows -----------------------------------------------------------
+
+.ss_windows_cols <- c("pid", "window", "startDate", "endDate")
+
+# A windows table given as a data frame or as the path of a CSV or Parquet file.
+.ss_windows_input <- function(windows) {
+  if (is.data.frame(windows)) return(windows)
+  if (is.character(windows) && length(windows) == 1L && !is.na(windows)) {
+    path <- path.expand(windows)
+    if (!file.exists(path)) .ss_abort("cohort", sprintf("Windows file not found: %s", windows))
+    if (grepl("\\.parquet$", path, ignore.case = TRUE)) return(.ss_read_cohort_parquet(path))
+    if (grepl("\\.(csv|txt)$", path, ignore.case = TRUE)) return(.ss_read_windows_csv(path))
+    .ss_abort("cohort", sprintf("Unsupported windows file: %s (expected .csv or .parquet).", windows))
+  }
+  .ss_abort("cohort", "`windows` must be a data frame or the path of a CSV or Parquet file.")
+}
+
+# Every column stays text, so zero-padded ids and numeric labels stay as written.
+.ss_read_windows_csv <- function(path) {
+  df <- utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE,
+                        colClasses = "character", na.strings = character())
+  for (i in seq_along(df)) {
+    x <- df[[i]]
+    x[x %in% c("", "NA")] <- NA_character_
+    df[[i]] <- x
+  }
+  df
+}
+
+# Check and convert a windows table: one row per participant and exposure
+# window. Returns list(df = pid and window as text and the two dates as Date,
+# n, pid_values and window_values = the user's own columns, for the result);
+# raises spacescans_error_cohort listing every problem with row numbers,
+# never values. PATID in any case stands in for pid.
+.ss_prepare_windows <- function(df) {
+  n <- nrow(df)
+  map <- stats::setNames(.ss_windows_cols, .ss_windows_cols)
+  if (!"pid" %in% names(df)) {
+    alias <- names(df)[tolower(names(df)) == "patid"]
+    if (length(alias) >= 1L) map[["pid"]] <- alias[1]
+  }
+  issues <- list()
+  add <- function(issue) issues[[length(issues) + 1L]] <<- issue
+  missing <- .ss_windows_cols[!map %in% names(df)]
+  if (length(missing)) {
+    add(.ss_issue("missing_columns", sprintf(
+      "Missing column(s): %s%s. A windows table has the columns %s.",
+      paste(missing, collapse = ", "),
+      if ("pid" %in% missing) " (the participant id may be named pid or PATID)" else "",
+      paste(.ss_windows_cols, collapse = ", "))))
+  }
+  if (n == 0L) add(.ss_issue("empty", "The windows table has no rows."))
+  out <- list()
+  warn <- character()
+  keyed <- rep(TRUE, n)
+  for (kc in c("pid", "window")) {
+    if (kc %in% missing || n == 0L) next
+    text <- .ss_pid_chr(df[[map[[kc]]]])
+    bad <- .ss_blank(text)
+    if (any(bad)) {
+      add(.ss_issue(paste0(kc, "_missing"), sprintf(
+        "Missing %s in %s.", if (kc == "pid") "pid" else "window label", .ss_rows_text(bad)), bad))
+    }
+    out[[kc]] <- text
+    keyed <- keyed & !bad
+  }
+  date_cols <- setdiff(c("startDate", "endDate"), missing)
+  if (length(date_cols) && n > 0L) {
+    raw <- lapply(date_cols, function(col) df[[col]])
+    names(raw) <- date_cols
+    dates <- .ss_convert_dates(raw, stats::setNames(date_cols, date_cols))
+    for (issue in dates$issues) add(issue)
+    warn <- dates$warn
+    conv <- dates$conv
+    for (dc in date_cols[date_cols %in% names(conv)]) {
+      blank <- is.na(conv[[dc]])
+      if (any(blank)) {
+        add(.ss_issue("date_missing", sprintf("%s is blank in %s; a window needs both dates.",
+                                              dc, .ss_rows_text(blank)), blank))
+      }
+      out[[dc]] <- conv[[dc]]
+    }
+    if (all(c("startDate", "endDate") %in% names(conv))) {
+      order <- !is.na(conv$startDate) & !is.na(conv$endDate) & conv$endDate < conv$startDate
+      if (any(order)) add(.ss_issue("date_order", sprintf("endDate before startDate in %s.", .ss_rows_text(order)), order))
+    }
+  }
+  if (all(c("pid", "window") %in% names(out))) {
+    repeated <- duplicated(paste(out$pid, out$window, sep = "\r")) & keyed
+    if (any(repeated)) {
+      add(.ss_issue("window_duplicate", sprintf(
+        "The same window label is repeated for one participant in %s.", .ss_rows_text(repeated)), repeated))
+    }
+  }
+  if (length(issues)) {
+    .ss_abort("cohort", paste0("The windows table cannot be used:\n",
+                               paste0("* ", vapply(issues, `[[`, "", "message"), collapse = "\n")),
+              hint = "Fix the rows named above; row numbers count from 1.",
+              details = list(issues = issues))
+  }
+  for (w in unique(warn)) warning(paste0("spacescans: ", w), call. = FALSE)
+  four <- data.frame(pid = out$pid, window = out$window, startDate = out$startDate,
+                     endDate = out$endDate, stringsAsFactors = FALSE)
+  list(df = four, n = n, pid_values = df[[map[["pid"]]]], window_values = df[["window"]])
+}
+
+# Write the 4 window columns (and nothing else) for the bridge, as the cohort
+# is written.
+.ss_write_windows <- function(four, run_dir) {
+  path <- file.path(run_dir, "windows.parquet")
+  nanoparquet::write_parquet(four, path)
   Sys.chmod(path, "0600", use_umask = FALSE)
   path
 }

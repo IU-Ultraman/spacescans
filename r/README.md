@@ -94,6 +94,41 @@ last day included; a time-invariant source counts every day of the episode. Days
 variable, and a participant with no contributing day is kept with a missing value. `?ss_link`
 gives the formula.
 
+### Exposure windows
+
+To average over specific periods instead of a participant's whole history (the trimesters of a
+pregnancy, the year before a diagnosis, each calendar year), pass a `windows` table with one row
+per participant and window: `pid` (or `PATID`), `window` (a label, unique within a participant),
+`startDate` and `endDate` (both days included).
+
+```r
+windows <- data.frame(
+  pid       = c("P1", "P1", "P2", "P3"),
+  window    = c("2015", "2016", "2015", "2015"),
+  startDate = as.Date(c("2015-01-01", "2016-01-01", "2015-01-01", "2015-01-01")),
+  endDate   = as.Date(c("2015-12-31", "2016-12-31", "2015-12-31", "2015-12-31"))
+)
+by_window <- ss_link(cohort, "noise", custom = "county_heat", windows = windows)
+by_window
+```
+
+With the three synthetic participants and the registered county table of
+[`examples/link_example.R`](https://github.com/IU-Ultraman/spacescans/blob/main/examples/link_example.R)
+(P1 moved on 2015-07-01; P3 has no location episode in 2015), this prints:
+
+```text
+  pid window l50dba_exi l50dba_imp l50dba_nat heat_days
+1  P1   2015   55.83388   20.94753   34.88635  7.487671
+2  P1   2016   55.75106   20.84911   34.90195  9.000000
+3  P2   2015   50.99133   16.87191   34.11943  9.000000
+4  P3   2015         NA         NA         NA        NA
+```
+
+One row per row of `windows`, in its order; `pid` and `window` keep the types of your table.
+P1's 2015 values average both addresses by days (181 and 184). Windows of one participant may
+overlap. A window that no location episode overlaps, or whose id is not in the cohort, keeps its
+row with missing values and a warning counts them; `attr(by_window, "coverage")` counts windows.
+
 ## Your own data
 
 Register a dataset once and link it by name later, like a catalog variable:
