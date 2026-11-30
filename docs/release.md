@@ -106,7 +106,7 @@ workflow run.
   1. `version-tag`: stops unless the ref is a `v*` tag equal to the three declared versions
      (started from a branch or a mismatched tag, it fails before anything else runs);
   2. the test gates: `test.yml` (Linux and macOS, Python 3.10–3.14), `test-extras.yml`, and
-     `r-check.yml` (R CMD check on macOS 14 arm64);
+     `r-check.yml` (R CMD check on macOS 15 arm64);
   3. `build-and-publish`, in the environment `pypi` (it waits for a reviewer if one is set):
      `python -m build` with `SOURCE_DATE_EPOCH` = the tag commit's time, `twine check --strict`,
      upload to PyPI, and a GitHub release `v0.3.0` with the wheel and sdist attached and
@@ -179,7 +179,9 @@ the bundled wheel after checking its sha256 against `pin.json`. Measured on the 
 `build-wheel.sh`'s `uv build` and `publish.yml`'s `python -m build` give byte-identical wheels
 when `SOURCE_DATE_EPOCH` is the same commit time (both builds resolve the newest setuptools; a
 setuptools release between the two builds could change the bytes, so compare the sha256 before
-attaching). The lock should be generated, and checked, on macOS 14 and 15 runners.
+attaching). The lock should be generated, and checked, on macOS 14 and on macOS 15. GitHub
+retired its macOS 14 image in November 2026, so the macOS 14 check needs a machine of your
+own; CI covers macOS 15.
 
 ### CRAN (later)
 

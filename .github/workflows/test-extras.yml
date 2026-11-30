@@ -16,11 +16,13 @@ jobs:
       - run: pytest tests/ -v -m "geo and not golden" --tb=short
 
   test-geo-macos-arm64:
-    # The R package's target platform: Apple Silicon, macOS 14 or later,
-    # CPython 3.12, PyPI wheels only. Wheels only also keeps pip from building
-    # an sdist whose wheels need a newer macOS (rasterio 1.5.2 needs macOS 15,
-    # so macOS 14 gets the 1.5.1 wheel).
-    runs-on: macos-14
+    # The R package's target platform: Apple Silicon, CPython 3.12, PyPI wheels
+    # only, on macOS 15: the oldest macOS image GitHub hosts since it retired
+    # the macOS 14 image in November 2026. The package supports macOS 14 or
+    # later, and that floor is no longer run here (there pip takes the rasterio
+    # 1.5.1 wheel, because 1.5.2 needs macOS 15). Wheels only also keeps pip
+    # from building an sdist where no wheel fits.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

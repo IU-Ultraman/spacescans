@@ -35,7 +35,7 @@ jobs:
 
   # Tests gate: the same workflows CI runs, on the same commit, so the gate
   # cannot drift from CI (base matrix on Linux and macOS, every extras job,
-  # the macOS 14 arm64 geo job, and R CMD check of the R package in r/,
+  # the macOS arm64 geo job, and R CMD check of the R package in r/,
   # which ships with the same version and tag).
   test-base:
     needs: version-tag

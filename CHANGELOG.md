@@ -34,6 +34,9 @@ have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
   agent backed by a remote model sends what it reads to that model; the user links the real cohort
   afterwards. Its text no longer says that a dataset's ontology concept places or files the dataset
   in the catalog: the concept is kept in the dataset's record and shown on its detail page.
+- CI runs `R CMD check` and the Apple-silicon geo job on macOS 15, the oldest macOS image GitHub
+  hosts since it retired the macOS 14 image in November 2026. The R package still supports macOS
+  14 or later; that floor is no longer run in CI.
 
 ## 0.3.5 (2026-11-04)
 

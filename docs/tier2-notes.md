@@ -134,6 +134,7 @@ bash ../.github/scripts/r-check-status.sh spacescans.Rcheck/00check.log
   `SPACESCANS_TEST_WHEEL=<wheel>`.
 - **The pass rule** is the one `.github/scripts/r-check-status.sh` applies: no ERROR, and
   no WARNING except the licence one, which stays until a licence is chosen.
-- **In CI**, `.github/workflows/r-check.yml` runs the same steps on macOS 14 arm64 with R 4.6.
+- **In CI**, `.github/workflows/r-check.yml` runs the same steps on macOS 15 arm64 with R 4.6
+  (macOS 14 until GitHub retired that image in November 2026).
   It runs for changes under `r/`, `src/` or `pyproject.toml`, and as part of `publish.yml`'s
   gate.
