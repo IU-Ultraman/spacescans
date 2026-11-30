@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Link a synthetic cohort to a catalog source and to two registered datasets, then check it.
+"""Link a synthetic cohort to a catalog source and to two registered datasets, per participant
+and per exposure window, then check it.
 
 The sections marked ``# --- S2.n <title> ---`` are the worked example; the rest of this file runs
 them reproducibly and checks their results independently:
@@ -9,8 +10,10 @@ them reproducibly and checks their results independently:
    your own registry is never touched and names never clash.
 2. The checks recompute the results: participant-level values equal the contributing-day-weighted
    mean of the location-episode values, the county table's location-episode values equal the
-   day-weighted county values (every 270 m buffer lies at least 13 km inside one county), and
-   the distances equal nearest distances computed here in EPSG:5070.
+   day-weighted county values (every 270 m buffer lies at least 13 km inside one county), the
+   distances equal nearest distances computed here in EPSG:5070, and each exposure window's
+   values equal the participant's location-episode values weighted by the days each location
+   episode shares with the window.
 3. Outputs go to examples/outputs (``--out`` to choose another directory): the linked tables
    (python_*.csv), what the example printed (python_console.txt, and per section in
    python_console_sections.json), the checks (python_checks.csv) and the run facts
@@ -161,6 +164,21 @@ data.fetch(datasets=["county_boundaries"])   # the 2010 county polygons the tabl
 later = link(cohort, ["noise"], buffer_m=270, custom=["county_heat", "clinics"])
 print(later.exposures)                   # noise, heat_days and clinics_dist_m per participant
 
+# === harness ===
+tee.section("S2.6")
+# --- S2.6 Exposure windows: one row per participant and window ---
+windows = pd.DataFrame({
+    "pid":       ["P1", "P1", "P2", "P3"],
+    "window":    ["2015", "2016", "2015", "2015"],
+    "startDate": ["2015-01-01", "2016-01-01", "2015-01-01", "2015-01-01"],
+    "endDate":   ["2015-12-31", "2016-12-31", "2015-12-31", "2015-12-31"],
+})
+by_window = link(cohort, ["noise"], buffer_m=270, custom=["county_heat"], windows=windows)
+print(by_window.exposures)               # pid, window, noise and heat_days: one row per window
+# P1 moved on 2015-07-01: its 2015 values average both locations by days. P3 has no location
+# episode in 2015: that window keeps its row, with missing values (by_window.warnings says so,
+# and by_window.coverage counts windows).
+
 # === Checks ==================================================
 import numpy as np  # noqa: E402
 
@@ -284,6 +302,42 @@ for c in noise_cols:
     check(f"noise {c} unchanged when registered datasets are linked too",
           column(later.exposures, c), part[c], 1e-9 * max(1.0, float(np.nanmax(np.abs(part[c])))))
 
+
+def window_reference():
+    """Each window's values by hand: the participant's location episodes, each weighted by the
+    days it shares with the window (start and end inclusive). A noise value holds on every day
+    of its location episode; heat_days is the county's value of each year, by days."""
+    county = ["18097", "17031", "18105", "39049", "18097"]
+    w_start, w_end = pd.to_datetime(windows["startDate"]), pd.to_datetime(windows["endDate"])
+    rows = []
+    for w in range(len(windows)):
+        num = dict.fromkeys(noise_cols + ["heat_days"], 0.0)
+        den = 0.0
+        for e in range(len(cohort)):
+            if cohort["pid"][e] != windows["pid"][w]:
+                continue
+            lo, hi = max(starts[e], w_start[w]), min(ends[e], w_end[w])
+            if lo > hi:
+                continue
+            den += (hi - lo).days + 1
+            for c in noise_cols:
+                num[c] += ((hi - lo).days + 1) * float(ep_noise[c][e])
+            for year in range(lo.year, hi.year + 1):
+                a, b = max(lo, pd.Timestamp(year, 1, 1)), min(hi, pd.Timestamp(year, 12, 31))
+                num["heat_days"] += ((b - a).days + 1) * heat_days[county[e]][year - 2013]
+        rows.append({c: (v / den if den else np.nan) for c, v in num.items()})
+    return pd.DataFrame(rows)
+
+
+win = by_window.exposures
+if win[["pid", "window"]].values.tolist() != windows[["pid", "window"]].values.tolist():
+    raise SystemExit("windows link: the rows are not the windows table's, in its order")
+ref_win = window_reference()
+for c in noise_cols + ["heat_days"]:
+    check(f"exposure windows {c} = location-episode values weighted by the days shared with "
+          "each window", column(win, c), ref_win[c],
+          1e-9 * max(1.0, float(np.nanmax(np.abs(ref_win[c].fillna(0))))))
+
 # ---- outputs
 import platform  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
@@ -295,6 +349,7 @@ result.coverage.to_csv(out_dir / "python_noise_linkage_rates.csv", index=False)
 ep_noise.to_csv(out_dir / "python_noise_location_episode.csv", index=False)
 later.exposures.to_csv(out_dir / "python_registered_participant.csv", index=False)
 ep_later.to_csv(out_dir / "python_registered_location_episode.csv", index=False)
+win.to_csv(out_dir / "python_windows.csv", index=False)
 pd.DataFrame(checks).to_csv(out_dir / "python_checks.csv", index=False)
 pd.DataFrame([{"spacescans_version": getattr(spacescans, "__version__", "unknown"),
                "python": platform.python_version(), "platform": platform.platform(),

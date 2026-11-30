@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Link a synthetic cohort to a catalog source and to two registered datasets, then check it.
+# Link a synthetic cohort to a catalog source and to two registered datasets, per participant
+# and per exposure window, then check it.
 #
 # The sections marked "# --- S3.n <title> ---" are the worked example; the rest of this file
 # runs them reproducibly and checks their results: the example runs against the data directory
@@ -8,7 +9,9 @@
 # the checks recompute the results independently (participant-level values = the
 # contributing-day-weighted mean of the location-episode values; the county table's
 # location-episode values = the day-weighted county values, every 270 m buffer lying at least
-# 13 km inside one county; the distances = nearest distances computed here in EPSG:5070).
+# 13 km inside one county; the distances = nearest distances computed here in EPSG:5070; each
+# exposure window's values = the participant's location-episode values weighted by the days
+# each location episode shares with the window).
 # Outputs go to examples/outputs: the linked tables (r_*.csv), what the example printed
 # (r_console.txt, and per section in r_console_sections.json), the checks (r_checks.csv) and
 # the run facts (r_run.csv); the exit status is 1 when a check fails.
@@ -124,6 +127,19 @@ print(registered[order(registered$name), cols], row.names = FALSE)
 invisible(ss_fetch(datasets = "county_boundaries"))   # the 2010 county polygons of the table
 later <- ss_link(cohort, "noise", buffer_m = 270, custom = c("county_heat", "clinics"))
 print(later)                             # noise, heat_days and clinics_dist_m per participant
+
+# === harness ===
+.section("S3.6")
+# --- S3.6 Exposure windows: one row per participant and window ---
+windows <- data.frame(
+  pid       = c("P1", "P1", "P2", "P3"),
+  window    = c("2015", "2016", "2015", "2015"),
+  startDate = as.Date(c("2015-01-01", "2016-01-01", "2015-01-01", "2015-01-01")),
+  endDate   = as.Date(c("2015-12-31", "2016-12-31", "2015-12-31", "2015-12-31"))
+)
+by_window <- suppressWarnings(           # P3 has no location episode in 2015 (a warning)
+  ss_link(cohort, "noise", buffer_m = 270, custom = "county_heat", windows = windows))
+print(by_window)                         # pid, window, noise and heat_days: one row per window
 
 # === Checks ==================================================
 sink()
@@ -257,6 +273,44 @@ for (col in noise_cols) {
         column(later, col), result[[col]], scale_tol(result[[col]]))
 }
 
+# Each window's values by hand: the participant's location episodes, each weighted by the days
+# it shares with the window (start and end inclusive). A noise value holds on every day of its
+# location episode; heat_days is the county's value of each year, by days.
+window_reference <- function() {
+  county <- c("18097", "17031", "18105", "39049", "18097")
+  cols <- c(noise_cols, "heat_days")
+  out <- as.data.frame(matrix(NA_real_, nrow(windows), length(cols), dimnames = list(NULL, cols)))
+  for (w in seq_len(nrow(windows))) {
+    num <- stats::setNames(numeric(length(cols)), cols)
+    den <- 0
+    for (e in which(cohort$pid == windows$pid[w])) {
+      lo <- max(cohort$startDate[e], windows$startDate[w])
+      hi <- min(cohort$endDate[e], windows$endDate[w])
+      if (lo > hi) next
+      shared <- as.numeric(hi - lo) + 1
+      den <- den + shared
+      for (col in noise_cols) num[[col]] <- num[[col]] + shared * ep_noise[[col]][e]
+      for (y in as.integer(format(lo, "%Y")):as.integer(format(hi, "%Y"))) {
+        a <- max(lo, as.Date(sprintf("%d-01-01", y)))
+        b <- min(hi, as.Date(sprintf("%d-12-31", y)))
+        num[["heat_days"]] <- num[["heat_days"]] + (as.numeric(b - a) + 1) * heat_days[[county[e]]][y - 2012]
+      }
+    }
+    if (den > 0) out[w, ] <- as.list(num / den)
+  }
+  out
+}
+if (!identical(as.character(by_window$pid), windows$pid) ||
+    !identical(as.character(by_window$window), windows$window)) {
+  stop("windows link: the rows are not the windows table's, in its order")
+}
+ref_win <- window_reference()
+for (col in c(noise_cols, "heat_days")) {
+  check(paste("exposure windows", col,
+              "= location-episode values weighted by the days shared with each window"),
+        column(by_window, col), ref_win[[col]], scale_tol(ref_win[[col]]))
+}
+
 # ---- outputs
 plain <- function(df) {
   df <- as.data.frame(df)
@@ -269,6 +323,7 @@ write.csv(plain(attr(result, "coverage")), file.path(out_dir, "r_noise_linkage_r
 write.csv(ep_noise, file.path(out_dir, "r_noise_location_episode.csv"), row.names = FALSE)
 write.csv(plain(later), file.path(out_dir, "r_registered_participant.csv"), row.names = FALSE)
 write.csv(ep_later, file.path(out_dir, "r_registered_location_episode.csv"), row.names = FALSE)
+write.csv(plain(by_window), file.path(out_dir, "r_windows.csv"), row.names = FALSE)
 write.csv(checks, file.path(out_dir, "r_checks.csv"), row.names = FALSE)
 write.csv(data.frame(spacescans_r = as.character(utils::packageVersion("spacescans")),
                      r = paste(R.version$major, R.version$minor, sep = "."),
