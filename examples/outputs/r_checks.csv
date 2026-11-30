@@ -12,3 +12,7 @@
 "noise l50dba_exi unchanged when registered datasets are linked too",TRUE,0,5.58105838853475e-08,3
 "noise l50dba_imp unchanged when registered datasets are linked too",TRUE,0,2.0919844308179e-08,3
 "noise l50dba_nat unchanged when registered datasets are linked too",TRUE,0,3.48907401649353e-08,3
+"exposure windows l50dba_exi = location-episode values weighted by the days shared with each window",TRUE,0,5.5833877586069e-08,3
+"exposure windows l50dba_imp = location-episode values weighted by the days shared with each window",TRUE,0,2.09475259975829e-08,3
+"exposure windows l50dba_nat = location-episode values weighted by the days shared with each window",TRUE,0,3.4901953120243e-08,3
+"exposure windows heat_days = location-episode values weighted by the days shared with each window",TRUE,0,9e-09,3

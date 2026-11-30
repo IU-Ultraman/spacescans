@@ -12,3 +12,7 @@ registered link participant clinics_dist_m = day-weighted mean of location-episo
 noise l50dba_exi unchanged when registered datasets are linked too,True,0.0,5.581058388534747e-08,3
 noise l50dba_imp unchanged when registered datasets are linked too,True,0.0,2.091984430817905e-08,3
 noise l50dba_nat unchanged when registered datasets are linked too,True,0.0,3.489074016493529e-08,3
+exposure windows l50dba_exi = location-episode values weighted by the days shared with each window,True,0.0,5.583387758606899e-08,3
+exposure windows l50dba_imp = location-episode values weighted by the days shared with each window,True,0.0,2.0947525997582874e-08,3
+exposure windows l50dba_nat = location-episode values weighted by the days shared with each window,True,0.0,3.490195312024304e-08,3
+exposure windows heat_days = location-episode values weighted by the days shared with each window,True,0.0,9.000000000000001e-09,3
