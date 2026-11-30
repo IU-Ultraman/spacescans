@@ -11,8 +11,16 @@ thread and writes three files into ``run_dir``:
 * ``provenance.json`` - versions, fingerprints, cache keys; never cohort values.
 
 The value is ``{exposures, level, output_level, rows, episodes, patients, columns,
-features, coverage, steps, failed, skipped, warnings, provenance, run_dir}``
+features, coverage, steps, failed, skipped, warnings, provenance, run_dir, windows}``
 (``level`` and ``output_level`` both echo the request's level).
+
+With ``windows`` in the request (the path of a ``.parquet`` or ``.csv`` table of
+``pid``, ``window``, ``startDate``, ``endDate``; :mod:`spacescans.windows`),
+``exposures.parquet`` has ``pid``, ``window`` and the exposure columns, one row
+per row of that table in its order, ``rows`` counts them, the ``coverage`` rows
+count windows, and ``windows`` holds the counts of the cut (null without
+windows). ``episodes`` and ``patients`` stay the cohort's. A windows table that
+cannot be used is a ``cohort`` error naming row numbers.
 
 Events (design 3.6): the orchestrator's events are relayed as ``plan``,
 ``step_start``, ``cache_hit``, ``spawn``, ``progress`` (at most 4 per second per
@@ -362,6 +370,7 @@ def cmd_link(args: dict, ctx) -> Outcome:
     on_error = choice_arg(args, "on_error", ("stop", "continue"), default="stop")
     output_level = choice_arg(args, "output_level", ("participant", "episode"),
                               default="participant")
+    windows_path = path_arg(args, "windows")
     reserved = str_list_arg(args, "reserved_names") or []
     grace = number_arg(args, "cancel_grace_s", minimum=0, maximum=60, default=DEFAULT_CANCEL_GRACE_S)
 
@@ -370,6 +379,14 @@ def cmd_link(args: dict, ctx) -> Outcome:
         raise BridgeError("config", f"custom definitions for variables not requested: {', '.join(unknown_custom)}",
                           details={"unknown": unknown_custom})
     co = read_cohort(cohort_path)                       # CohortError -> kind "cohort"
+    windows = None
+    if windows_path is not None:
+        from spacescans import windows as _windows
+
+        if not Path(windows_path).is_file():
+            raise BridgeError("config", f"windows file not found: {windows_path}",
+                              details={"path": windows_path})
+        windows = _windows.read_table(windows_path)     # WindowsError -> kind "cohort"
     link = link_function()
     cache = weight_cache(cache_dir, "v2") if cache_dir is not None else None
 
@@ -382,7 +399,8 @@ def cmd_link(args: dict, ctx) -> Outcome:
     cancel = threading.Event()
     log.write("info", "runner", f"bridge link: {len(variables)} variable(s), {co.rows} episode(s), "
                                 f"{co.patients} patient(s); executor={executor}; "
-                                f"output_level={output_level}")
+                                f"output_level={output_level}"
+                                + ("" if windows is None else f"; windows={len(windows)}"))
 
     def on_line(line: str) -> None:   # stdout of in-process work
         ctx.log(line)
@@ -396,7 +414,7 @@ def cmd_link(args: dict, ctx) -> Outcome:
                          threads=threads, memory_limit=memory_limit, workers=workers,
                          on_error=on_error,
                          reserved_names=tuple(reserved), on_event=on_event, cancel=cancel,
-                         output_level=output_level),
+                         output_level=output_level, windows=windows),
             on_line, cancel=cancel, grace_s=grace, log=ctx.log)
     except BaseException as e:
         log.write("error", "runner", f"bridge link stopped: {type(e).__name__}")
@@ -410,7 +428,8 @@ def cmd_link(args: dict, ctx) -> Outcome:
     write_bytes_atomic(exp_path, lambda tmp: exposures.to_parquet(tmp, index=False))
     feat_path = run_dir / FEATURES_FILE
     _write_features(getattr(result, "features", None),
-                    [c for c in columns if c not in ("episode_id", "pid")], feat_path)
+                    [c for c in columns if c not in ("episode_id", "pid")
+                     and not (windows is not None and c == "window")], feat_path)
     provenance = dict(to_jsonable(getattr(result, "provenance", None) or {}))
     provenance["bridge"] = {"protocol": PROTOCOL, "command": "link", "client": to_jsonable(ctx.client),
                             "executor": executor, "cache_dir": cache_dir, "seconds": seconds}
@@ -432,9 +451,13 @@ def cmd_link(args: dict, ctx) -> Outcome:
         "failed": failed, "skipped": list(getattr(result, "skipped", None) or []),
         "warnings": warnings, "provenance": str(prov_path), "run_dir": str(run_dir),
         "seconds": seconds,
+        "windows": to_jsonable(getattr(result, "windows", None)),
     }
-    expected, unit = ((co.patients, "participants") if output_level == "participant"
-                      else (co.rows, "episodes"))
+    if windows is not None:
+        expected, unit = len(windows), "windows"
+    else:
+        expected, unit = ((co.patients, "participants") if output_level == "participant"
+                          else (co.rows, "episodes"))
     if value["rows"] != expected:
         warnings.append({"code": "row_count", "message": f"the result has {value['rows']} rows for "
                                                          f"{expected} cohort {unit}"})

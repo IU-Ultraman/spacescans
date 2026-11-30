@@ -788,3 +788,107 @@ def test_blank_id_rows_that_get_through_are_left_out_and_counted(tmp_path, no_da
     records = [json.loads(line) for line in (tmp_path / "logs.jsonl").read_text().splitlines()]
     assert any("3 input row(s) have no participant id" in r.get("msg", "") for r in records)
     assert (res.coverage["participants"] == 3).all()
+
+
+# ---------------------------------------------------------------------------
+# exposure windows (link(..., windows=))
+# ---------------------------------------------------------------------------
+
+WINDOWS = pd.DataFrame({
+    "pid": ["A1", "A1", "B2", "Z9", "C3"],
+    "window": ["y2015", "move", "y2015", "y2015", "late"],
+    "startDate": ["2015-01-01", "2015-07-01", "2015-01-01", "2015-01-01", "2018-01-01"],
+    "endDate": ["2015-12-31", "2016-06-30", "2015-12-31", "2015-12-31", "2018-12-31"],
+})
+
+
+def test_link_with_windows_returns_one_row_per_window(tmp_path, no_data_check):
+    """One row per row of the windows table, in its order: pid, window, then the variables.
+    Each value is the participant-level value of the location episodes cut to that window
+    (the fake averages the pieces: 0.5 * the piece's row number), missing for a window no
+    episode of its participant overlaps. Linkage rates count windows."""
+    exe = FakeExecutor()
+    res = _link(tmp_path, ["noise", "ndi"], windows=WINDOWS, executor=exe)
+    assert res.ok and res.output_level == "participant"
+    assert list(res.exposures.columns) == ["pid", "window", "l50dba_exi", "l50dba_imp",
+                                           "l50dba_nat", "ndi"]
+    assert res.exposures[["pid", "window"]].values.tolist() == WINDOWS[["pid", "window"]].values.tolist()
+    # pieces, in order: A1/y2015 <- episode 0; A1/move <- episodes 0 and 1; B2/y2015 <- episode 2
+    got = res.exposures["ndi"].tolist()
+    assert got[:3] == [0.0, 0.75, 1.5] and pd.isna(got[3]) and pd.isna(got[4])
+    pieces = pd.read_parquet(res.run_dir / "input.parquet")
+    assert len(pieces) == 4 and pieces["pid"].str.match(r"^w\d+$").all()      # keys, not ids
+    assert [d.strftime("%Y-%m-%d") for d in pieces["startDate"]] == [
+        "2015-01-01", "2015-07-01", "2016-01-01", "2015-03-01"]
+    assert [d.strftime("%Y-%m-%d") for d in pieces["endDate"]] == [
+        "2015-12-31", "2015-12-31", "2016-06-30", "2015-12-31"]
+    assert list(res.coverage.columns) == ["variable", "experiment", "windows", "with_value", "pct",
+                                          "participants", "episodes"]
+    row = res.coverage.set_index("variable").loc["ndi"]
+    assert (row["windows"], row["with_value"], row["pct"], row["participants"],
+            row["episodes"]) == (5, 3, 60.0, 4, len(COHORT))
+    assert res.windows == {"windows": 5, "window_participants": 4, "sub_episodes": 4,
+                           "windows_without_episodes": 2, "windows_unknown_pid": 1,
+                           "participants_without_windows": 0, "episodes": 4,
+                           "episodes_without_windows": 1, "episodes_without_dates": 0}
+    assert res.provenance["windows"] == res.windows
+    assert res.provenance["run"]["output_level"] == "participant"
+    codes = {w["code"]: w for w in res.warnings}
+    assert codes["windows_unknown_pid"]["rows"] == 1
+    assert codes["windows_without_episodes"]["rows"] == 1
+    assert "participants_without_windows" not in codes
+    for w in res.warnings:                       # counts only: no id, label or date
+        assert not any(v in w["message"] for v in ("Z9", "late", "2018"))
+    assert list(res.features["feature_name"]) == list(res.exposures.columns[2:])
+
+
+def test_windows_without_a_window_argument_change_nothing(tmp_path, no_data_check):
+    res = _link(tmp_path, ["noise"])
+    assert res.windows is None and "windows" not in res.provenance
+    assert list(res.exposures.columns)[:1] == ["pid"] and "window" not in res.exposures.columns
+
+
+def test_windows_come_as_a_table_or_a_file(tmp_path, no_data_check):
+    csv = tmp_path / "windows.csv"
+    WINDOWS.to_csv(csv, index=False)
+    a = _link(tmp_path / "a", ["noise"], windows=WINDOWS)
+    b = _link(tmp_path / "b", ["noise"], windows=csv)
+    pd.testing.assert_frame_equal(a.exposures, b.exposures)
+
+
+def test_windows_need_the_participant_level(tmp_path, no_data_check):
+    exe = FakeExecutor()
+    with pytest.raises(LinkConfigError, match="windows"):
+        _link(tmp_path, ["noise"], windows=WINDOWS, output_level="episode", executor=exe)
+    assert exe.calls == [] and not (tmp_path / "run").exists()
+
+
+def test_link_refuses_a_windows_table_that_validate_refuses(tmp_path, no_data_check):
+    from spacescans.windows import WindowsError
+
+    bad = WINDOWS.copy()
+    bad.loc[1, "window"] = "y2015"                 # A1 has y2015 twice
+    bad.loc[4, "endDate"] = "2017-01-01"           # ends before it starts
+    exe = FakeExecutor()
+    with pytest.raises(WindowsError) as info:
+        _link(tmp_path, ["noise"], windows=bad, executor=exe)
+    assert info.value.kind == "cohort" and exe.calls == [] and not (tmp_path / "run").exists()
+    assert {i.code for i in info.value.issues} == {"window_duplicate", "date_order"}
+    assert "2017" not in str(info.value)
+    none = WINDOWS.assign(pid="Q0")
+    none["window"] = [f"w{i}" for i in range(len(none))]
+    with pytest.raises(WindowsError) as info:
+        _link(tmp_path, ["noise"], windows=none, executor=exe)
+    assert info.value.code == "no_overlap" and exe.calls == []
+
+
+def test_a_value_column_named_window_is_renamed(tmp_path, no_data_check):
+    from spacescans import custom
+
+    csv = tmp_path / "vals.csv"
+    csv.write_text("GEOID10,window\n180973201001,1.5\n170318391001,2.5\n")
+    d = custom.define_polygon(csv, boundary="BG", key_col="GEOID10", value_cols=["window"])
+    key = d["variable_key"]
+    res = _link(tmp_path, [key], custom={key: d}, windows=WINDOWS)
+    assert list(res.exposures.columns) == ["pid", "window", "window_custom_dup"]
+    assert [w["renamed_to"] for w in res.warnings if w["code"] == "renamed"] == ["window_custom_dup"]

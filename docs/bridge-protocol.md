@@ -131,7 +131,7 @@ scalar). Paths must be absolute.
 
 | command | args | value |
 |---|---|---|
-| `hello` (alias `capabilities`) | — | `spacescans.capabilities()` (version, code_fp, extras, registry, `flags` (0.3.0 adds `output_level` and `fara_missing_skip`), native libraries, `catalog` {`hash`, `templates`, `variables`, `experiments`, `variables_sha256`, `features_sha256`}, `data_release`) plus `protocol`, `protocol_range`, `commands` |
+| `hello` (alias `capabilities`) | — | `spacescans.capabilities()` (version, code_fp, extras, registry, `flags` (0.3.0 adds `output_level` and `fara_missing_skip`; `windows` marks exposure windows), native libraries, `catalog` {`hash`, `templates`, `variables`, `experiments`, `variables_sha256`, `features_sha256`}, `data_release`) plus `protocol`, `protocol_range`, `commands` |
 | `catalog` | `variables`, `custom`, `data_dir` (all optional) | `{"variables": [{key, label, ..., value_cols, columns, requires, datasets, steps, templates, patterns, plugins, missing_extras, runnable_here, custom}], "experiments", "features", "catalog", "data_release"}`; with `data_dir` each row gains `status`, `usable`, `next` and the value gains `status` (`data.status`) |
 | `concepts` | `id`, or `query` and `limit` (default 20), or neither (all optional) | `{"concepts": [{id, label, name, definition, parents, path}], "ontology", "root", "source"}`: one concept, the search results best first, or every concept of the bundled exposome ontology index, root first; an unknown `id` is a `config` error naming close matches |
 | `coverage` | `cohort` (.parquet or .csv), `variables`, `custom` | `{"episodes", "patients", "variables": [{variable, coverage_years, episodes, episodes_in_time_window, episodes_in_region, episodes_covered, pct, warnings, boundary, display_unit, temporal}]}`; counts are episodes (rows) |
@@ -142,7 +142,7 @@ scalar). Paths must be absolute.
 | `data-import` | `dataset`, `paths`, `data_dir`, `move`, `manifest` | `data.import_files(...).to_dict()` |
 | `data-terms` | `dataset`, `manifest` | `data.terms(dataset)` |
 | `custom-validate` | `kind` (`polygon`, `raster`, `check`), `files`, `options` {`boundary`, `key_col`, `value_cols`, `year_col`, `name`, `description`, `labels`, `units`; raster: `years`, `bands`}; `check`: `definition`, `key`, `deep` | `{"kind", "definition", "key"}`; the definition goes back unchanged into `link`'s `custom` |
-| `link` | `cohort`, `variables`, `custom` (`{variable key: definition}`; a registered dataset is resolved with `datasets-get` first), `data_dir`, `run_dir` (default: a new 0700 directory under `tools::R_user_dir("spacescans", "cache")/runs` with an `owner.json` naming the client process, swept once that process is gone), `buffer_m` (270), `raster_res_m` (25), `cache_dir` (WeightCache root, v2 keys; none = no cache), `executor` (`subprocess`/`inprocess`), `threads`, `memory_limit`, `workers` (worker processes per step; default one), `on_error` (`stop`/`continue`), `reserved_names`, `cancel_grace_s` (7), `output_level` (`participant`, the default, or `episode`; see below) | `{"exposures": <run_dir/exposures.parquet>, "level", "output_level", "rows", "episodes", "patients", "columns", "features": <run_dir/feature_dictionary.csv>, "coverage", "steps", "failed", "skipped", "warnings", "provenance": <run_dir/provenance.json>, "run_dir", "seconds"}`; the dictionary describes a catalog column with the catalog's row and a custom column with its definition (label, unit, description) |
+| `link` | `cohort`, `variables`, `custom` (`{variable key: definition}`; a registered dataset is resolved with `datasets-get` first), `data_dir`, `run_dir` (default: a new 0700 directory under `tools::R_user_dir("spacescans", "cache")/runs` with an `owner.json` naming the client process, swept once that process is gone), `buffer_m` (270), `raster_res_m` (25), `cache_dir` (WeightCache root, v2 keys; none = no cache), `executor` (`subprocess`/`inprocess`), `threads`, `memory_limit`, `workers` (worker processes per step; default one), `on_error` (`stop`/`continue`), `reserved_names`, `cancel_grace_s` (7), `output_level` (`participant`, the default, or `episode`; see below), `windows` (the path of a `.parquet` or `.csv` table of exposure windows; see below) | `{"exposures": <run_dir/exposures.parquet>, "level", "output_level", "rows", "episodes", "patients", "columns", "features": <run_dir/feature_dictionary.csv>, "coverage", "steps", "failed", "skipped", "warnings", "provenance": <run_dir/provenance.json>, "run_dir", "seconds", "windows"}`; the dictionary describes a catalog column with the catalog's row and a custom column with its definition (label, unit, description) |
 | `cache-info` | `cache_dir`, `key_format` (`v2`), `cache_root` (optional) | `{"cache_dir", "key_format", "entries", "bytes", "oldest", "newest", "temp_files", "temp_bytes", "runs"}`; `runs` is the run-directory sweep below |
 | `cache-clear` | `cache_dir`, `key_format`, `older_than_s`, `cache_root` (optional) | `{"cache_dir", "key_format", "older_than_s", "removed", "kept", "bytes", "runs"}` (`WeightCache.clear`, then the sweep) |
 | `runs-sweep` | `cache_root` (optional: the per-user cache root, default `tools::R_user_dir("spacescans", "cache")` as Python computes it), `dry_run` | `{"root": <cache_root>/runs, "dry_run", "removed": [dir names], "kept", "unknown": [dir names], "bytes", "errors"}`: run directories under the root whose owner process (its `owner.json`: pid, start time, host) no longer exists are deleted, never archived; a live owner is kept; a record from another host, or none, is left alone (`unknown`) |
@@ -186,6 +186,28 @@ table would leave such a row out rather than pool it. Where two location
 episodes of one participant overlap in time, each contributes its own days.
 A cohort column name never clashes at the participant level (the table holds
 `pid` and the variables only); `reserved_names` are still honoured.
+
+With `windows` (a table of `pid`, `window`, `startDate`, `endDate`, one row per
+participant and exposure window; `spacescans.windows`), `link` cuts the
+location episodes to each window of their participant, links the pieces at the
+participant level under one key per window row, and keys the result back:
+`exposures.parquet` has `pid`, `window` (both text) and the variables' columns,
+one row per row of the windows table in its order, with missing values for a
+window that no location episode of its participant overlaps. `rows` counts the
+window rows; `episodes` and `patients` stay the cohort's. `coverage` rows are
+`{variable, experiment, windows, with_value, pct, participants, episodes}`:
+`with_value` and `pct` count windows. The value's `windows` holds the counts of
+the cut (`windows`, `window_participants`, `sub_episodes`,
+`windows_without_episodes`, `windows_unknown_pid`,
+`participants_without_windows`, `episodes`, `episodes_without_windows`,
+`episodes_without_dates`), also in `provenance.json`; it is `null` without
+windows. `windows` needs `output_level = "participant"` (a `config` error
+otherwise); a missing file is a `config` error, and a table that cannot be used
+(a missing column, a blank id, label or date, an end before its start, a label
+repeated for one participant, no window sharing a day with a location episode)
+is a `cohort` error of type `spacescans.windows.WindowsError` with row numbers
+in `details.issues`. `capabilities().flags.windows` tells a client that the
+bridge takes the argument.
 
 The `datasets-*` commands are the registry of `spacescans.custom`
 (`docs/custom-datasets.md`). Every one takes an optional absolute `root`

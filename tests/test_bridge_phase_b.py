@@ -642,6 +642,68 @@ def test_link_argument_errors(tmp_path):
     no_cohort_values(json.dumps(res), err)
 
 
+# --- link with exposure windows -------------------------------------------------------------------
+
+def write_windows(path: Path, **over) -> Path:
+    """Windows for write_cohort's participants: two for P-0001, one for P-0002, one for an id the
+    cohort does not have."""
+    df = pd.DataFrame({
+        "pid": ["P-0001", "P-0001", "P-0002", "P-0009"],
+        "window": ["y2016", "y2017", "y2016", "y2016"],
+        "startDate": [dt.date(2016, 1, 1), dt.date(2017, 1, 1), dt.date(2016, 1, 1), dt.date(2016, 1, 1)],
+        "endDate": [dt.date(2016, 12, 31), dt.date(2017, 12, 31), dt.date(2016, 12, 31), dt.date(2016, 12, 31)],
+    })
+    for k, v in over.items():
+        df[k] = v
+    df.to_parquet(path, index=False)
+    return path
+
+
+def test_link_with_windows_returns_one_row_per_window(tmp_path):
+    args = link_args(tmp_path, windows=str(write_windows(tmp_path / "windows.parquet")))
+    rc, res, _, err = call(tmp_path, "link", args, prefix=fake_prefix(tmp_path), env=fake_env())
+    assert rc == 0, res["error"]
+    v = res["value"]
+    assert v["level"] == v["output_level"] == "participant"
+    assert v["rows"] == 4 and v["episodes"] == 4 and v["patients"] == 2
+    assert v["columns"][:2] == ["pid", "window"] and "episode_id" not in v["columns"]
+    ex = pd.read_parquet(v["exposures"])
+    assert ex[["pid", "window"]].values.tolist() == [
+        ["P-0001", "y2016"], ["P-0001", "y2017"], ["P-0002", "y2016"], ["P-0009", "y2016"]]
+    values = [c for c in ex.columns if c not in ("pid", "window")]
+    assert ex.loc[:2, values].notna().all().all() and ex.loc[3, values].isna().all()
+    assert v["windows"]["windows"] == 4 and v["windows"]["windows_unknown_pid"] == 1
+    assert v["windows"]["sub_episodes"] == 6            # P-0001: 2 + 2 pieces, P-0002: 2
+    assert all(c["windows"] == 4 and c["with_value"] == 3 and c["pct"] == 75.0
+               and c["participants"] == 3 and c["episodes"] == 4 for c in v["coverage"])
+    codes = [w["code"] for w in res["warnings"]]
+    assert "windows_unknown_pid" in codes and "row_count" not in codes
+    assert list(pd.read_csv(v["features"])["feature_name"]) == values
+    prov = json.loads(Path(v["provenance"]).read_text())
+    assert prov["windows"] == v["windows"]
+    no_cohort_values(json.dumps(res), err)
+
+
+def test_link_reports_a_bad_windows_table_as_a_cohort_error(tmp_path):
+    prefix = fake_prefix(tmp_path)
+    bad = write_windows(tmp_path / "bad.parquet", window=["y2016", "y2016", "y2016", "y2016"])
+    rc, res, _, err = call(tmp_path, "link", link_args(tmp_path, windows=str(bad)), prefix=prefix,
+                           env=fake_env())
+    assert rc == 1 and res["error"]["kind"] == "cohort"
+    assert res["error"]["type"] == "spacescans.windows.WindowsError"
+    assert res["error"]["details"]["issues"][0]["code"] == "window_duplicate"
+    assert res["error"]["details"]["issues"][0]["rows"] == [2]
+    assert not (tmp_path / "run" / "input.parquet").exists()
+    no_cohort_values(json.dumps(res), err)
+    rc, res, _, _ = call(tmp_path, "link", link_args(tmp_path, windows=str(tmp_path / "none.parquet")),
+                         prefix=prefix, env=fake_env())
+    assert rc == 1 and res["error"]["kind"] == "config" and "windows file" in res["error"]["message"]
+    good = write_windows(tmp_path / "windows.parquet")
+    rc, res, _, _ = call(tmp_path, "link", link_args(tmp_path, windows=str(good), output_level="episode"),
+                         prefix=prefix, env=fake_env())
+    assert rc == 1 and res["error"]["kind"] == "config" and "windows" in res["error"]["message"]
+
+
 # --- interrupts: exit 130/143, kind interrupted, no leftover processes ----------------------------
 
 def _alive(pid: int) -> bool:

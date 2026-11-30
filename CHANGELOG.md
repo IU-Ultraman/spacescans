@@ -6,6 +6,27 @@ have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
 ## Unreleased
 
+### Added
+
+- Exposure windows. `orchestrate.link(..., windows=)` takes a table (or a CSV or Parquet path)
+  with `pid`, `window`, `startDate` and `endDate`, one row per participant and window, and
+  returns one row per window row: `pid`, `window` and the variables, each the participant-level
+  mean over the days of the participant's location episodes inside the window. Windows of one
+  participant may overlap; a window without a location episode, or with an id that is not in the
+  cohort, keeps its row with missing values and is counted in a warning. Linkage rates count
+  windows (`coverage` columns `variable`, `experiment`, `windows`, `with_value`, `pct`,
+  `participants`, `episodes`), and `LinkResult.windows` (also `provenance["windows"]`) holds the
+  counts of the cut. The new module `spacescans.windows` has `validate()`, `read_table()`,
+  `expand()` (cuts the location episodes to the windows and gives each window row a key in place
+  of the participant id), `collapse()` (keys a participant-level table back to `pid` and
+  `window`) and `describe()`; no linkage step changes, so a windows link equals one
+  participant-level link per window. Problems in a windows table are a `WindowsError` (a
+  `CohortError`) naming row numbers, never values. `capabilities()["flags"]["windows"]` is true.
+- The bridge's `link` takes `windows` (the path of a `.parquet` or `.csv` table) and reports
+  `windows` (the counts) in its value; `ss_link()` in R takes `windows` (a data frame or a file).
+- `examples/link_example.py` and `examples/link_example.R` end with an exposure-windows section
+  (S2.6, S3.6) whose values are recomputed by hand from the location-episode values.
+
 ### Changed
 
 - The `spacescans-custom-datasets` skill (not part of the installed package) runs the checks of a

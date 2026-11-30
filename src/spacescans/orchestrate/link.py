@@ -49,6 +49,20 @@ episodes share counts once for each of them.
 ``episode_id`` and the columns in source order. Linkage rates (``coverage``)
 count the rows of the output table: participants or episodes.
 
+**Exposure windows.** ``windows`` (a table or a file: ``pid``, ``window``,
+``startDate``, ``endDate``; see :mod:`spacescans.windows`) asks for one value
+per participant and window instead of one per participant: the location
+episodes are cut to each window of their participant
+(:func:`spacescans.windows.expand`), the cut cohort runs at the participant
+level with each window row's key in place of the participant id, and the result
+is keyed back (:func:`spacescans.windows.collapse`). ``exposures`` then has one
+row per row of the windows table, in its order: ``pid``, ``window`` and the
+variables' columns; a value is the mean over the participant's location
+episodes within the window, weighted by the days that contribute a value, and
+is missing for a window no location episode of its participant overlaps.
+``input.parquet`` holds the cut episodes under those keys. Linkage rates count
+windows.
+
 The run directory is laid out like a web task directory (``input.parquet``,
 ``pipeline_configs/<step>.yaml``, ``output/<step>.parquet``) and step configs
 carry the web's name suffix ``_task_<last 8 characters of the run dir name>``,
@@ -140,6 +154,15 @@ class LinkResult:
     ``errors``: one dict per failed source (``kind``, ``experiment``,
     ``variables``, ``step``, ``rc``, ``message``, ``log_tail``; the tail is
     raw pipeline output, to show as a log, not inside a message).
+
+    With ``windows``: ``exposures`` has ``pid``, ``window`` and the exposure
+    columns, one row per row of the windows table in its order; ``coverage``
+    has ``variable``, ``experiment``, ``windows``, ``with_value``, ``pct``
+    (windows with a value), ``participants`` (distinct ids of the windows
+    table) and ``episodes`` (cohort rows); ``windows`` holds the counts of
+    :attr:`spacescans.windows.Expansion.stats` (None for a link without
+    windows), also under ``provenance["windows"]``, where ``cohort`` describes
+    the cut cohort the pipeline read.
     """
 
     exposures: pd.DataFrame
@@ -154,6 +177,7 @@ class LinkResult:
     partials: dict[str, pd.DataFrame] = field(default_factory=dict)
     errors: list[dict] = field(default_factory=list)
     output_level: str = "participant"
+    windows: dict | None = None
 
     @property
     def ok(self) -> bool:
@@ -423,6 +447,8 @@ COVERAGE_COLUMNS: Mapping[str, tuple[str, ...]] = {
     "episode": ("variable", "experiment", "episodes", "with_value", "pct", "patients",
                 "patients_with_value"),
     "participant": ("variable", "experiment", "participants", "with_value", "pct", "episodes"),
+    "window": ("variable", "experiment", "windows", "with_value", "pct", "participants",
+               "episodes"),
 }
 
 
@@ -617,6 +643,72 @@ def _failure_message(exc: BaseException) -> str:
 
 
 # ---------------------------------------------------------------------------
+# exposure windows
+# ---------------------------------------------------------------------------
+
+def _window_coverage(coverage: pd.DataFrame, stats: Mapping[str, int]) -> pd.DataFrame:
+    """The cut cohort's participant-level linkage rates, counted per window row.
+
+    A window with a value is a key with a value; the denominator is every row
+    of the windows table, the ones without a location episode included.
+    """
+    import pandas as pd
+
+    n = int(stats["windows"])
+    with_value = coverage["with_value"].astype(int)
+    out = pd.DataFrame({
+        "variable": coverage["variable"], "experiment": coverage["experiment"],
+        "windows": n, "with_value": with_value,
+        "pct": [round(100.0 * v / n, 2) if n else 0.0 for v in with_value],
+        "participants": int(stats["window_participants"]), "episodes": int(stats["episodes"]),
+    })
+    return out[list(COVERAGE_COLUMNS["window"])]
+
+
+def _link_windows(cohort: Any, variables: Sequence[str], windows: Any, *, output_level: str,
+                  reserved_names: Sequence[str], **kwargs: Any) -> LinkResult:
+    """``link`` with ``windows``: cut the cohort, link the pieces per key, key the result back.
+
+    Both tables are checked before anything is written. The window label's
+    column name is reserved, so a value column called ``window`` is renamed by
+    the fan-in rule.
+    """
+    import dataclasses
+
+    import pandas as pd
+
+    from spacescans import cohort as _cohort
+    from spacescans import windows as _windows
+
+    if output_level != "participant":
+        raise LinkConfigError(
+            "windows give one row per participant and window; they need "
+            "output_level='participant' (the default)",
+            details={"output_level": repr(output_level)})
+    if isinstance(reserved_names, (str, bytes)):
+        raise LinkConfigError("reserved_names must be a list of column names")
+    cohort_in = cohort if isinstance(cohort, pd.DataFrame) else Path(os.fspath(cohort))
+    _cohort_columns(cohort_in)                  # a missing cohort file is a config error
+    if not isinstance(cohort_in, pd.DataFrame):
+        cohort_in = _cohort.read_upload_csv(cohort_in, variant="zcta5", pid_as_str=True)
+    _cohort.validate(cohort_in).raise_for_errors()
+    table = windows if isinstance(windows, pd.DataFrame) else _windows.read_table(windows)
+    expansion = _windows.expand(cohort_in, table)
+    stats = dict(expansion.stats)
+
+    reserved = tuple(str(c) for c in reserved_names) + (_windows.OUTPUT_COLUMNS[1],)
+    inner = link(expansion.cohort, variables, output_level="participant",
+                 reserved_names=reserved, **kwargs)
+    return dataclasses.replace(
+        inner,
+        exposures=_windows.collapse(inner.exposures, expansion.index),
+        coverage=_window_coverage(inner.coverage, stats),
+        warnings=list(inner.warnings) + _windows.describe(stats),
+        provenance={**inner.provenance, "windows": stats},
+        windows=stats)
+
+
+# ---------------------------------------------------------------------------
 # link
 # ---------------------------------------------------------------------------
 
@@ -633,12 +725,20 @@ def link(cohort: pd.DataFrame | str | os.PathLike, variables: Sequence[str], *,
          reserved_names: Sequence[str] = (),
          on_event: Callable[[Event], Any] | None = None,
          cancel: threading.Event | None = None,
-         output_level: Literal["participant", "episode"] = "participant") -> LinkResult:
+         output_level: Literal["participant", "episode"] = "participant",
+         windows: pd.DataFrame | str | os.PathLike | None = None) -> LinkResult:
     """Link ``cohort`` to ``variables``; see the module docstring for the steps.
 
     ``output_level``: ``"participant"`` (the default; one row per participant,
     the day-weighted mean over their location episodes) or ``"episode"`` (one
     row per input row); see "Output level" in the module docstring.
+
+    ``windows``: a table or a CSV or Parquet path with ``pid``, ``window``,
+    ``startDate`` and ``endDate``, one row per participant and exposure window
+    (:mod:`spacescans.windows`). The result then has one row per window row
+    (``pid``, ``window`` and the variables), each value averaged over the
+    participant's location episodes within that window; it needs the
+    participant level. See "Exposure windows" in the module docstring.
 
     ``cohort``: a table or a CSV path with ``pid`` (or a PATID alias),
     ``startDate``, ``endDate``, ``longitude``, ``latitude``; only these five
@@ -677,6 +777,14 @@ def link(cohort: pd.DataFrame | str | os.PathLike, variables: Sequence[str], *,
     from spacescans import data as _data
     from spacescans.orchestrate import provenance as _provenance
     from spacescans.orchestrate.execute import make_executor
+
+    if windows is not None:
+        return _link_windows(
+            cohort, variables, windows, data_dir=data_dir, run_dir=run_dir, buffer_m=buffer_m,
+            raster_res_m=raster_res_m, custom=custom, cache=cache, executor=executor,
+            threads=threads, memory_limit=memory_limit, workers=workers, on_error=on_error,
+            reserved_names=reserved_names, on_event=on_event, cancel=cancel,
+            output_level=output_level)
 
     started = datetime.now(timezone.utc)
     t0 = time.monotonic()

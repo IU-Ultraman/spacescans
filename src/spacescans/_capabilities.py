@@ -44,6 +44,9 @@ FLAGS: dict[str, bool] = {
     # worker processes for polygon-overlap tiles and ACAG files (0.3.1); for grid weights,
     # the NHD and TIGER searches and the VIIRS and TEMIS (HDF4) files as well (0.3.2)
     "workers": True,
+    # exposure windows: spacescans.windows (expand / collapse), link(windows=) and the
+    # bridge's link `windows`: one row per participant and window (0.3.6)
+    "windows": True,
 }
 
 _DISTRIBUTIONS = (

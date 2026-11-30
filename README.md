@@ -9,7 +9,8 @@ computes a buffer-weighted value of each exposure source (or the distance to the
 feature) and weights it by the days the episode overlaps each source period. By default the
 result has **one row per participant**: each exposure averaged over all of the participant's
 episodes, weighted by days. One row per location episode is available with
-`output_level="episode"`.
+`output_level="episode"`, and one row per participant and exposure window (a trimester, a
+calendar year, the year before a diagnosis) with `windows=`.
 
 Exposures come from a catalog of 11 public data products (each site downloads them itself; see
 [Getting the exposure data](#getting-the-exposure-data)) or from datasets you register: tables
@@ -151,6 +152,56 @@ With `output_level="episode"` the result has one row per location episode, with 
 
 Linkage rates are computed at the level of the output: the share of participants with a value,
 or the share of episodes in episode mode.
+
+### Exposure windows
+
+By default a participant's value covers every day of their location episodes. When the analysis
+needs specific periods (the trimesters of a pregnancy, the year before a diagnosis, each
+calendar year of follow-up), pass them as `windows`: a table, or the path of a CSV or Parquet
+file, with one row per participant and window.
+
+| Column | Meaning |
+| --- | --- |
+| `pid` (or `PATID`) | the participant, spelled as in the cohort |
+| `window` | the window's label, unique within a participant |
+| `startDate`, `endDate` | first and last day of the window, both included, written like the cohort's dates |
+
+```python
+# The cohort above: P1 moved on 2017-06-01; P3's only episode ended on 2018-06-30.
+windows = pd.DataFrame({
+    "pid":       ["P1", "P1", "P2", "P3"],
+    "window":    ["2017", "2018", "2017", "2019"],
+    "startDate": ["2017-01-01", "2018-01-01", "2017-01-01", "2019-01-01"],
+    "endDate":   ["2017-12-31", "2018-12-31", "2017-12-31", "2019-12-31"],
+})
+by_window = link(cohort, ["noise"], data_dir="~/ss-data", windows=windows)
+by_window.exposures
+```
+
+```text
+  pid window  l50dba_exi  l50dba_imp  l50dba_nat
+0  P1   2017   53.999595   19.272771   34.726824
+1  P1   2018   52.653789   18.032430   34.621360
+2  P2   2017   43.462272    8.634878   34.827395
+3  P3   2019         NaN         NaN         NaN
+```
+
+The result has one row per row of `windows`, in its order: `pid`, `window`, then the variables.
+Each value is the participant-level mean above, taken over the days of the participant's
+location episodes that fall inside the window. P1's 2017 value averages both addresses by days
+(151 days at the first, 214 at the second: (151 × 55.906897 + 214 × 52.653789) / 365 =
+53.999595, with the two episode values from `output_level="episode"`).
+
+- Windows of one participant may overlap, for example each trimester and the whole pregnancy.
+- A window that no location episode of its participant overlaps (P3 in 2019), or whose `pid` is
+  not in the cohort, keeps its row with missing values, and `by_window.warnings` says how many
+  there are. Participants without a window row are not in the result.
+- `by_window.coverage` counts windows (here 3 of 4 with a value, 75%); `by_window.windows` holds
+  the counts of the cut (windows, their participants, windows without a location episode).
+- Location episodes are cut to the windows before the steps run
+  (`spacescans.windows.expand`), so the result equals linking each window as a cohort of its
+  own, and the spatial computation runs once per cut piece. `windows` needs the participant
+  level.
 
 ## Register your own datasets
 
