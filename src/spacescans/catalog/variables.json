@@ -119,8 +119,8 @@
       "description": "Per-location static summer-daytime environmental noise exposure in L50 dBA sampled from the US National Park Service geospatial sound model (Mennitt et al.) CONUS raster (270 m grid, static product). l50dba_exi is the existing-conditions surface; l50dba_nat is the natural-conditions surface (anthropogenic sources removed); l50dba_imp is existing minus natural, the anthropogenic impact in dB.",
       "boundary": "Point",
       "coverage_years": [
-        2020,
-        2020
+        2015,
+        2015
       ],
       "coverage_region": "CONUS",
       "experiment": "noise",

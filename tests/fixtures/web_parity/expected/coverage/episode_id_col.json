@@ -107,8 +107,8 @@
       },
       "noise": {
         "coverage_years": [
-          2020,
-          2020
+          2015,
+          2015
         ],
         "patients_in_time_window": 59,
         "patients_in_region": 54,

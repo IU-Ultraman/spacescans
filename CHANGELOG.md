@@ -4,6 +4,18 @@ The Python package (`spacescans` on PyPI) and the R package in `r/` share versio
 release tags. R-specific changes are listed in more detail in `r/NEWS.md`. Versions before 0.3.0
 have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
+## Unreleased
+
+### Fixed
+
+- Catalog: NPS Soundscape Noise (`noise`) carries the year 2015 (`coverage_years` `[2015, 2015]`),
+  the year the US National Park Service issued the geospatial sound model the three rasters come
+  from. The entry said 2020, a value left over from an early draft that named a different
+  product. The rasters, the linkage and every linked value are unchanged, because a
+  time-invariant source is not filtered by year; `catalog.coverage()` and `ss_coverage()` now
+  report 2015 for it. The console output recorded under `examples/outputs/` is from the 0.3.6
+  run and still prints 2020 until the examples are run again.
+
 ## 0.3.6 (2026-11-30)
 
 ### Added
