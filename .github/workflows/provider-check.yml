@@ -1,0 +1,56 @@
+name: provider check
+
+# Weekly: do the data providers and the project mirror still serve the catalog's data?
+# tools/provider_check.py lists and samples the files `spacescans data fetch` downloads, opens
+# each dataset's source and terms pages and checks every mirrored artifact. When a check fails,
+# one issue labelled `provider-check` is opened and assigned to the maintainer; while it keeps
+# failing, each run adds its report as a comment; the first run that passes closes the issue.
+# GitHub pauses scheduled workflows in a public repository after 60 days without activity:
+# re-enable it from the Actions tab if that happens.
+
+on:
+  schedule:
+    - cron: "0 13 * * 1"   # Mondays 13:00 UTC (08:00 EST, 09:00 EDT)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: provider-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+
+      - name: Install the package from this commit
+        run: python -m pip install -e .
+
+      - name: Check every provider and the mirror
+        id: check
+        continue-on-error: true
+        run: python tools/provider_check.py --report report.md --json report.json
+
+      - name: Job summary
+        if: always()
+        run: if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Open, update or close the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .github/scripts/provider-check-issue.sh
+
+      - name: Fail the run when a check failed
+        if: steps.check.outcome == 'failure'
+        run: exit 1
