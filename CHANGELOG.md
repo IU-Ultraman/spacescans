@@ -18,8 +18,9 @@ have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
   from. The entry said 2020, a value left over from an early draft that named a different
   product. The rasters, the linkage and every linked value are unchanged, because a
   time-invariant source is not filtered by year; `catalog.coverage()` and `ss_coverage()` now
-  report 2015 for it. The console output recorded under `examples/outputs/` is from the 0.3.6
-  run and still prints 2020 until the examples are run again.
+  report 2015 for it. The worked examples were run again on 0.3.7: 17 of 17 checks in Python
+  and in R, every linked table under `examples/outputs/` byte-identical to the 0.3.6 run, and
+  the R coverage table now printing 2015.
 
 ### Added
 

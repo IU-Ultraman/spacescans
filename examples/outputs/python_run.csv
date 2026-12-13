@@ -1,2 +1,2 @@
 spacescans_version,python,platform,os,machine,run_date,run_utc,checks_passed,checks
-0.3.6,3.14.8,macOS-26.7.3-arm64-arm-64bit-Mach-O,macOS 26.7.3,arm64,2026-11-30,2026-11-30T21:21:33Z,17,17
+0.3.7,3.14.8,macOS-26.7.3-arm64-arm-64bit-Mach-O,macOS 26.7.3,arm64,2026-12-13,2026-12-13T19:22:14Z,17,17

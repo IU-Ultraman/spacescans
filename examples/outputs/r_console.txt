@@ -1,7 +1,7 @@
   variable                          label                         value_cols
 6    noise NPS Soundscape Noise (L50 dBA) l50dba_exi, l50dba_imp, l50dba_nat
   variable episodes pct coverage_years episodes_in_time_window
-1    noise        5 100     2020, 2020                       5
+1    noise        5 100     2015, 2015                       5
   episodes_in_region episodes_covered warnings boundary display_unit temporal
 1                  5                5     <NA>    Point          dBA   static
   pid l50dba_exi l50dba_imp l50dba_nat
