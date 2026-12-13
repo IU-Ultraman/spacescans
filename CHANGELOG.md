@@ -4,7 +4,7 @@ The Python package (`spacescans` on PyPI) and the R package in `r/` share versio
 release tags. R-specific changes are listed in more detail in `r/NEWS.md`. Versions before 0.3.0
 have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
-## 0.3.7 (unreleased)
+## 0.3.7 (2026-12-13)
 
 ### Fixed
 
