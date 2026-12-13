@@ -9,7 +9,11 @@ The local server emulates the three providers:
 * WashU Box shared folders: ``/s/<share>[/folder/<id>]?page=N`` HTML pages
   embedding ``Box.postStreamData = {...}`` (2 items per page here), and
   ``/index.php?rm=box_download_shared_file&shared_name=..&file_id=f_<id>``
-  redirecting to a Range-capable ``/boxcloud/<id>``.
+  redirecting to a Range-capable ``/boxcloud/<id>``;
+* ACAG's archive on S3 (``/bucket``): ListObjectsV2 listings
+  (``/bucket/?list-type=2&prefix=..&delimiter=/``, 2 keys per page here, keys
+  in subfolders folded into CommonPrefixes) and Range-capable objects
+  ``/bucket/<key>``; a missing bucket answers 404 ``NoSuchBucket``.
 
 The autouse guard in conftest refuses any non-loopback connection.
 """
@@ -29,6 +33,7 @@ import pytest
 from spacescans.data import (
     DataCorruptError,
     DataMissingError,
+    NetworkError,
     TermsRequiredError,
     fetch,
     parse_box_page,
@@ -52,6 +57,9 @@ class PState:
     page_size: int = 2
     marker: str = "Box.postStreamData"
     page_count: bool = True
+    s3: dict = field(default_factory=dict)             # S3 key -> bytes
+    s3_page: int = 2                                   # keys per ListObjectsV2 page
+    s3_gone: bool = False                              # the bucket answers NoSuchBucket
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -119,7 +127,52 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if data is None:
                 return self._simple(404, b"nope")
             return self._body(data, key=u.path, ranges=True)
+        if u.path in ("/bucket", "/bucket/"):
+            return self._s3_list(urllib.parse.parse_qs(u.query))
+        if u.path.startswith("/bucket/"):
+            if st.s3_gone:
+                return self._simple(404, b"<Error><Code>NoSuchBucket</Code></Error>", "application/xml")
+            data = st.s3.get(urllib.parse.unquote(u.path[len("/bucket/"):]))
+            if data is None:
+                return self._simple(404, b"<Error><Code>NoSuchKey</Code></Error>", "application/xml")
+            return self._body(data, key=u.path, ranges=True)
         return self._simple(404, b"not found")
+
+    def _s3_list(self, q):
+        """ListObjectsV2 as S3 answers it, paged by st.s3_page keys."""
+        st: PState = self.server.st
+        if st.s3_gone:
+            return self._simple(404, b"<?xml version=\"1.0\"?><Error><Code>NoSuchBucket</Code>"
+                                     b"<Message>The specified bucket does not exist</Message></Error>",
+                                "application/xml")
+        if q.get("list-type") != ["2"]:
+            return self._simple(400, b"<Error><Code>InvalidArgument</Code></Error>", "application/xml")
+        prefix = (q.get("prefix") or [""])[0]
+        delim = (q.get("delimiter") or [""])[0]
+        start = int((q.get("continuation-token") or ["0"])[0])
+        keys, common = [], set()
+        for k in sorted(st.s3):
+            if not k.startswith(prefix):
+                continue
+            rest = k[len(prefix):]
+            if delim and delim in rest:
+                common.add(prefix + rest.split(delim)[0] + delim)
+            else:
+                keys.append(k)
+        page = keys[start:start + st.s3_page]
+        more = start + st.s3_page < len(keys)
+        xml = ['<?xml version="1.0" encoding="UTF-8"?>',
+               '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">',
+               f"<Name>bucket</Name><Prefix>{prefix}</Prefix><KeyCount>{len(page)}</KeyCount>",
+               f"<IsTruncated>{'true' if more else 'false'}</IsTruncated>"]
+        if more:
+            xml.append(f"<NextContinuationToken>{start + st.s3_page}</NextContinuationToken>")
+        xml += [f"<Contents><Key>{k}</Key><Size>{len(st.s3[k])}</Size><ETag>&quot;0&quot;</ETag>"
+                f"</Contents>" for k in page]
+        if start == 0:
+            xml += [f"<CommonPrefixes><Prefix>{p}</Prefix></CommonPrefixes>" for p in sorted(common)]
+        xml.append("</ListBucketResult>")
+        return self._simple(200, "".join(xml).encode(), "application/xml")
 
     def _body(self, data, *, key, ranges, ctype="application/octet-stream"):
         st: PState = self.server.st
@@ -456,6 +509,98 @@ def test_box_fallbacks_and_a_server_that_ignores_range(prov, h, archive, data_di
     assert any(e["ev"] == "range_ignored" and e["artifact"].endswith("2013001-2013014.nc") for e in events)
     assert (data_dir / "ACAG/C4/xNorthAmerica/BC_bm/BiWeekly/"
             "V5NA05.02.HybridBC-BC.FromBiomass.xNorthAmerica.2013001-2013014.nc").read_bytes() == prov.blobs["200"]
+
+
+# --------------------------------------------------------------------------- ACAG (S3 archive)
+
+S3_PLAIN = "archive/V5NA05/GWRPM25/Biweekly/xNorthAmerica/"
+S3_BC_BM = "archive/V5NA0502/GWRBCFromBiomass/Biweekly/xNorthAmerica/"
+
+
+def _add_acag_s3(man, base):
+    man = _add_acag(man, base)
+    man["datasets"]["acag"]["download"] = {
+        "method": "s3", "base": base + "/bucket", "range": True, "magic": "894844460d0a1a0a",
+        "prefixes": [{"path": S3_PLAIN},
+                     {"path": "archive/V5NA0502/GWR{species}FromBiomass/Biweekly/xNorthAmerica/",
+                      "vars": {"species": ["BC"]}}]}
+    return man
+
+
+def _s3_tree(prov):
+    """ACAG's archive in small: 3 files of 2013 in each of two folders, plus what must be skipped."""
+    periods = ["2013001-2013014", "2013015-2013028", "2013029-2013042"]
+    plain = {f"{S3_PLAIN}V5NA05.HybridPM25.xNorthAmerica.{p}.nc": HDF5 + b"pm25-" + p.encode() * 40
+             for p in periods}
+    bm = {f"{S3_BC_BM}V5NA05.02.HybridBC-BC.FromBiomass.xNorthAmerica.{p}.nc": HDF5 + b"bcbm-" + p.encode() * 40
+          for p in periods}
+    prov.s3.update(plain)
+    prov.s3.update(bm)
+    prov.s3.update({
+        f"{S3_PLAIN}index.html": b"<html>listing</html>",                                    # not a data file
+        f"{S3_PLAIN}V5NA05.HybridPM25.xNorthAmerica.2012001-2012014.nc": HDF5 + b"old",       # outside the years
+        f"{S3_PLAIN}ASCII/V5NA05.HybridPM25.xNorthAmerica.2013001-2013014.asc.zip": b"PK",    # other format
+        f"{S3_PLAIN}old/V5NA05.HybridPM25.xNorthAmerica.2013043-2013056.nc": HDF5 + b"sub",    # in a subfolder
+        "archive/V5NA0502/GWROM/Biweekly/xNorthAmerica/V5NA05.02.HybridOM-OM.xNorthAmerica.2013001-2013014.nc":
+            HDF5 + b"om",                                                                     # folder not listed
+    })
+    return plain, bm
+
+
+def _split(r):
+    u = urllib.parse.urlsplit(r["path"])
+    return u.path, urllib.parse.parse_qs(u.query)
+
+
+def test_s3_listing_pages_and_routes_files_by_name(prov, h, archive, data_dir):
+    plain, bm = _s3_tree(prov)
+    man = _add_acag_s3(_base_manifest(h, archive, prov.base), prov.base)
+    cut = sorted(plain)[1]
+    prov.drops["/bucket/" + cut] = (50, 1)                 # one cut: resumed with Range
+    rep = fetch(["acag"], data_dir=data_dir, manifest=man, accept_terms=["acag-v5na05"], **h.fast())
+    assert rep.ok, rep.to_dict()
+    assert rep.items[0].files == 6
+    for key, data in {**plain, **bm}.items():
+        folder = "PM25" if key in plain else "BC_bm"
+        assert (data_dir / "ACAG/C4/xNorthAmerica" / folder / "BiWeekly" / key.rsplit("/", 1)[-1]
+                ).read_bytes() == data
+    lists = [q for path, q in map(_split, prov.requests) if path in ("/bucket", "/bucket/")]
+    assert lists and all(q.get("delimiter") == ["/"] for q in lists)       # subfolders not listed
+    plain_pages = [q.get("continuation-token") for q in lists if q.get("prefix") == [S3_PLAIN]]
+    assert plain_pages == [None, ["2"], ["4"]]                              # 5 keys, 2 per page
+    gets = [path[len("/bucket/"):] for path, _ in map(_split, prov.requests)
+            if path.startswith("/bucket/") and path != "/bucket/"]
+    assert set(gets) == set(plain) | set(bm)                                # nothing else fetched
+    assert [r["range"] for r in prov.requests if r["path"] == "/bucket/" + cut] == [None, "bytes=50-"]
+    assert rep.status.dataset("acag").status == "ready"
+    receipt = json.loads(provider_receipt_path(data_dir, "acag").read_text())
+    assert len(receipt["files"]) == 6
+
+
+def test_s3_folder_that_moved(prov, h, archive, data_dir):
+    _, bm = _s3_tree(prov)
+    for key in bm:
+        del prov.s3[key]
+    man = _add_acag_s3(_base_manifest(h, archive, prov.base), prov.base)
+    with pytest.raises(DataMissingError, match="no files under"):
+        fetch(["acag"], data_dir=data_dir, manifest=man, accept_terms=["acag-v5na05"], **h.fast())
+    assert not any(path.startswith("/bucket/archive/") for path, _ in map(_split, prov.requests))
+
+
+def test_s3_listing_longer_than_the_page_limit_is_an_error(prov, h, archive, data_dir, monkeypatch):
+    _s3_tree(prov)                                         # the plain folder needs 3 pages of 2
+    monkeypatch.setattr("spacescans.data._providers.MAX_PAGES", 2)
+    man = _add_acag_s3(_base_manifest(h, archive, prov.base), prov.base)
+    with pytest.raises(NetworkError, match="more than 2 listing pages"):
+        fetch(["acag"], data_dir=data_dir, manifest=man, accept_terms=["acag-v5na05"], **h.fast())
+
+
+def test_s3_bucket_gone(prov, h, archive, data_dir):
+    _s3_tree(prov)
+    prov.s3_gone = True
+    man = _add_acag_s3(_base_manifest(h, archive, prov.base), prov.base)
+    with pytest.raises(DataMissingError, match="bucket"):
+        fetch(["acag"], data_dir=data_dir, manifest=man, accept_terms=["acag-v5na05"], **h.fast())
 
 
 def test_box_share_that_moved(prov, h, archive, data_dir):

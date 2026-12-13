@@ -83,8 +83,11 @@ def test_provider_licence_notes():
     assert vnl.terms.id == "eog-vnl" and vnl.terms.account is True
     assert vnl.terms.url.endswith("EOG_products_CC_License.pdf")
     assert "Elvidge" in vnl.attribution
-    assert "global product only" in acag.license
-    assert "not confirmed" in acag.redistribution
+    # satpm.org, V5.NA.05 page (read 2026-12-11): "Sat PM2.5 data V5.NA.05/V5.NA.05.02 are
+    # licensed under CC BY 4.0".
+    assert acag.license.startswith("CC BY 4.0") and acag.terms.license == "CC BY 4.0"
+    assert "attribution" in acag.redistribution
+    assert acag.terms.url == acag.source_url == "https://www.satpm.org/v5-na-05"
     assert faqsd.license == "US federal public domain"
     assert "not granted" in temis.license.lower() or "not granted" in temis.redistribution
     for ds in m.datasets.values():
@@ -98,11 +101,39 @@ def test_provider_licence_notes():
         assert not m.datasets[key].artifacts
         assert m.datasets[key].terms is not None
     assert m.datasets["vnl"].acquire == "provider-manual" and not m.datasets["vnl"].scripted
-    for key, method in (("acag", "box"), ("faqsd", "files"), ("temis_uv_raw", "daily")):
+    for key, method in (("acag", "s3"), ("faqsd", "files"), ("temis_uv_raw", "daily")):
         assert m.datasets[key].acquire == "provider-scripted" and m.datasets[key].scripted
         assert m.datasets[key].download.method == method
     assert m.datasets["faqsd"].download.range is False and m.datasets["faqsd"].download.gunzip
     assert m.datasets["temis_uv_raw"].download.url.startswith("https://d1qb6yzwaaq4he.cloudfront.net/")
+    # ACAG's archive on S3 (linked from satpm.org since the WashU Box shares went away):
+    # the 16 biweekly folders, total PM2.5 and seven species, plain and FromBiomass.
+    assert acag.download.base == "https://satpmdata.s3.amazonaws.com"
+    prefixes = [p for spec in acag.download.prefixes for p, _ in m.expand(spec["path"], spec.get("vars"))]
+    assert len(prefixes) == len(set(prefixes)) == 16
+    assert all(p.startswith(("archive/V5NA05/", "archive/V5NA0502/"))
+               and p.endswith("/Biweekly/xNorthAmerica/") for p in prefixes)
+    assert sum(p.endswith("FromBiomass/Biweekly/xNorthAmerica/") for p in prefixes) == 8
+
+
+def test_s3_download_blocks_are_checked():
+    def acag_with(**download):
+        raw = json.loads(MANIFEST_PATH.read_text())
+        raw["datasets"]["acag"]["download"].update(download)
+        return raw
+
+    raw = acag_with()
+    del raw["datasets"]["acag"]["download"]["prefixes"]
+    with pytest.raises(ManifestError, match="prefixes"):
+        parse_manifest(raw)
+    with pytest.raises(ManifestError, match="end with '/'"):
+        parse_manifest(acag_with(prefixes=[{"path": "archive/V5NA05/GWRPM25/Biweekly/xNorthAmerica"}]))
+    with pytest.raises(ManifestError, match="base"):
+        parse_manifest(acag_with(base="ftp://satpmdata"))
+    raw = acag_with()
+    del raw["datasets"]["acag"]["import"]
+    with pytest.raises(ManifestError, match="import"):
+        parse_manifest(raw)
 
 
 def test_no_data_files_ship_in_the_package():

@@ -433,21 +433,20 @@
       "title": "ACAG V5.NA.05 / V5.NA.05.02 surface PM2.5 and composition, biweekly 0.01 degree NetCDF, 2013-2019 (plain and FromBiomass)",
       "acquire": "provider-scripted",
       "provider": "Atmospheric Composition Analysis Group (ACAG), Washington University in St. Louis",
-      "license": "Not stated for the North American V5.NA.05 product; ACAG states CC BY 4.0 for its global product only",
-      "redistribution": "not confirmed for this product: do not redistribute until ACAG confirms the licence; every site downloads its own copy",
+      "license": "CC BY 4.0, per the provider's V5.NA.05 page: \"Sat PM₂.₅ data V5.NA.05/V5.NA.05.02 are licensed under CC BY 4.0\"",
+      "redistribution": "allowed with attribution (CC BY 4.0); the project does not mirror it, every site downloads its own copy",
       "attribution": "Cite the van Donkelaar et al. paper that the ACAG dataset page lists for V5.NA.05 / V5.NA.05.02.",
-      "source_url": "https://sites.wustl.edu/acag/datasets/surface-pm2-5/",
+      "source_url": "https://www.satpm.org/v5-na-05",
       "terms": {
         "id": "acag-v5na05",
-        "url": "https://sites.wustl.edu/acag/datasets/surface-pm2-5/",
-        "license": "see the ACAG dataset page; CC BY 4.0 is stated for the global product only",
+        "url": "https://www.satpm.org/v5-na-05",
+        "license": "CC BY 4.0",
         "account": false,
-        "summary": "Download from WashU ACAG yourself and cite the product paper. Do not redistribute the North American files."
+        "summary": "Licensed under CC BY 4.0: credit ACAG and cite the product paper (van Donkelaar et al., ACS ES&T Air, 2024)."
       },
       "instructions": [
-        "spacescans data fetch --dataset acag --accept-terms acag-v5na05 downloads them for you from the four WashU Box shares, one file at a time; already present files are skipped. Or by hand:",
-        "From the ACAG surface PM2.5 page, download V5.NA.05 (total PM2.5) and V5.NA.05.02 (BC, DUST, NH4, NO3, OM, SO4, SS), biweekly NetCDF, years 2013-2019, each in the plain and the FromBiomass variant: 16 folders x 182 files = 2,912 files, about 27.4 GB.",
-        "The four WashU Box shares do not allow folder downloads; files are fetched one by one (spacescans-web pipeline-data/ACAG/README.md lists the share IDs and the method).",
+        "spacescans data fetch --dataset acag --accept-terms acag-v5na05 downloads them for you from ACAG's public archive on Amazon S3 (bucket satpmdata, linked from the V5.NA.05 page of satpm.org), one file at a time; already present files are skipped. Or by hand:",
+        "From the V5.NA.05 page of satpm.org (under Archive), download V5.NA.05 (total PM2.5) and V5.NA.05.02 (BC, DUST, NH4, NO3, OM, SO4, SS), biweekly NetCDF, years 2013-2019, each in the plain and the FromBiomass variant: 16 folders x 182 files = 2,912 files, about 27.4 GB.",
         "Place plain files in <data_dir>/ACAG/C4/xNorthAmerica/{SPECIES}/BiWeekly/ and FromBiomass files in <data_dir>/ACAG/C4/xNorthAmerica/{SPECIES}_bm/BiWeekly/, SPECIES in PM25, BC, DUST, NH4, NO3, OM, SO4, SS; spacescans data import acag <files or folders> sorts them by name.",
         "Reading needs the nc extra (xarray, netCDF4)."
       ],
@@ -457,13 +456,13 @@
          "target": "ACAG/C4/xNorthAmerica/{species}{variant}/BiWeekly/{name}", "map": {"variant": {"": "", ".FromBiomass": "_bm"}},
          "years": "@years_2013_2019", "year_group": "year", "magic": "894844460d0a1a0a"}
       ],
-      "download": {"method": "box", "base": "https://wustl.box.com", "range": true, "magic": "894844460d0a1a0a", "page_size": 20,
-                   "note": "Box's folder API rejects anonymous calls and folder download is disabled: each folder's HTML page is paged with ?page=N and files are fetched one by one via index.php?rm=box_download_shared_file. Every listed .nc is routed by the import rule; other years are skipped.",
-                   "shares": [
-                     {"name": "c3lmvqrvbjcrfpqoxb68nwl9tqhkl81g", "label": "V5.NA.05 total PM2.5", "paths": ["GWRPM25/xNorthAmerica/BiWeekly"]},
-                     {"name": "i15cm0rgyjvbmwwjtomo5tmdmoyekl6g", "label": "V5.NA.05.02 components", "paths": ["NetCDF/GWR{species}/xNorthAmerica/BiWeekly"], "vars": {"species": ["BC", "DUST", "NH4", "NO3", "OM", "SO4", "SS"]}},
-                     {"name": "mfw4pr02b31bnp25jlwn402c93vyfjbq", "label": "V5.NA.05 total PM2.5, FromBiomass", "paths": ["PM25/xNorthAmerica/BiWeekly"]},
-                     {"name": "1zjqdwwcto5huijiluk26qyrmzazhe29", "label": "V5.NA.05.02 components, FromBiomass", "paths": ["NetCDF/{species}/xNorthAmerica/BiWeekly"], "vars": {"species": ["BC", "DUST", "NH4", "NO3", "OM", "SO4", "SS"]}}
+      "download": {"method": "s3", "base": "https://satpmdata.s3.amazonaws.com", "range": true, "magic": "894844460d0a1a0a",
+                   "note": "ACAG's archive, linked from the V5.NA.05 page of satpm.org, is the public S3 bucket satpmdata. Each folder below is listed with ListObjectsV2 (delimiter '/', so its ASCII subfolder is not listed) and every listed .nc is routed by the import rule; other years and files are skipped. Up to 0.3.6 the files came from four WashU Box shares, which answered HTTP 404 on 2026-12-11; the S3 files have the same names and sizes.",
+                   "prefixes": [
+                     {"path": "archive/V5NA05/GWRPM25/Biweekly/xNorthAmerica/"},
+                     {"path": "archive/V5NA05/GWRPM25FromBiomass/Biweekly/xNorthAmerica/"},
+                     {"path": "archive/V5NA0502/GWR{species}/Biweekly/xNorthAmerica/", "vars": {"species": ["BC", "DUST", "NH4", "NO3", "OM", "SO4", "SS"]}},
+                     {"path": "archive/V5NA0502/GWR{species}FromBiomass/Biweekly/xNorthAmerica/", "vars": {"species": ["BC", "DUST", "NH4", "NO3", "OM", "SO4", "SS"]}}
                    ]},
       "layout": [
         {"rule": "count", "dir": "ACAG/C4/xNorthAmerica/{dir}/BiWeekly", "glob": "*.nc", "vars": {"dir": "@acag_dirs"}, "expect": 182, "regex": "\\.(\\d{7})-(\\d{7})\\.nc$", "magic": "894844460d0a1a0a"}

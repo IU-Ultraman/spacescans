@@ -13,13 +13,19 @@ Methods (manifest ``download.method``):
            Range, so every attempt starts from byte 0);
 ``daily``  one URL per calendar day of the ``daily`` layout rule, minus its
            known gaps (KNMI TEMIS on CloudFront: 4 variables x 7 years);
-``box``    WashU Box shared folders (ACAG). Box's folder API rejects
-           anonymous calls and folder downloads are disabled, so each folder's
-           HTML page is paged with ``?page=N``: the page embeds its listing as
-           JSON (``Box.postStreamData = {...}``, older pages
+``box``    WashU Box shared folders. Box's folder API rejects anonymous
+           calls and folder downloads are disabled, so each folder's HTML page
+           is paged with ``?page=N``: the page embeds its listing as JSON
+           (``Box.postStreamData = {...}``, older pages
            ``Box.prefetchedData``). Files are downloaded one by one through
            ``index.php?rm=box_download_shared_file&shared_name=...&file_id=f_...``
            and routed to their folders by the dataset's ``import`` rules.
+           ACAG used it up to 0.3.6; its shares answered HTTP 404 on 2026-12-11.
+``s3``     a public S3 bucket (ACAG's archive, linked from satpm.org): each
+           folder of ``prefixes`` is listed with ListObjectsV2
+           (``delimiter=/``, so files in its subfolders are not listed;
+           ``continuation-token`` pages), and every listed key is routed by
+           the dataset's ``import`` rules. Objects honour Range.
 """
 from __future__ import annotations
 
@@ -30,6 +36,7 @@ import json
 import ssl
 import time
 import urllib.parse
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -264,6 +271,112 @@ def _box(man: Manifest, ds: Dataset, transport: Transport, **retry: Any) -> Iter
                                  name=item.name, bytes=item.size)
 
 
+# ---------------------------------------------------------------------------
+# Public S3 buckets
+
+@dataclass(frozen=True)
+class S3Object:
+    key: str
+    size: int | None
+
+
+class S3Lister:
+    """List the files directly in a folder of a public S3 bucket (ListObjectsV2)."""
+
+    def __init__(self, base: str, transport: Transport, *, max_attempts: int = 5,
+                 backoff: Callable[[int], float] | None = None,
+                 sleep: Callable[[float], None] | None = None) -> None:
+        self.base = base.rstrip("/")
+        self.transport = transport
+        self.max_attempts = max_attempts
+        self.backoff = backoff or (lambda n: float(min(60, 2 ** max(0, n - 1))))
+        self.sleep = sleep or time.sleep
+
+    def list_url(self, prefix: str, token: str | None = None) -> str:
+        q = {"list-type": "2", "prefix": prefix, "delimiter": "/"}
+        if token:
+            q["continuation-token"] = token
+        return f"{self.base}/?{urllib.parse.urlencode(q)}"
+
+    def object_url(self, key: str) -> str:
+        return f"{self.base}/{urllib.parse.quote(key)}"
+
+    def _get(self, url: str) -> bytes:
+        last: BaseException | None = None
+        for attempt in range(1, self.max_attempts + 1):
+            try:
+                with self.transport.open(url) as resp:
+                    if resp.status in (403, 404, 410):
+                        what = "is gone" if resp.status != 403 else "refuses to be listed"
+                        raise DataMissingError(
+                            f"the provider's bucket {what} (HTTP {resp.status}): {url}",
+                            hint="the provider may have moved its archive; download the files by hand "
+                                 "and run spacescans data import",
+                            details={"url": url, "status": resp.status})
+                    if resp.status == 200:
+                        return resp.read()
+                    last = NetworkError(f"HTTP {resp.status} listing {url}")
+            except (TimeoutError, OSError, http.client.HTTPException, ssl.SSLError) as e:
+                last = e
+            if attempt < self.max_attempts:
+                self.sleep(self.backoff(attempt))
+        raise NetworkError(f"could not list {url} after {self.max_attempts} attempts: {last}",
+                           hint="re-run later; files already downloaded are kept",
+                           details={"url": url})
+
+    def objects(self, prefix: str) -> list[S3Object]:
+        """Every key directly under ``prefix`` (a folder ending in ``/``), all pages."""
+        out: list[S3Object] = []
+        token: str | None = None
+        for _ in range(MAX_PAGES):
+            url = self.list_url(prefix, token)
+            try:
+                root = ET.fromstring(self._get(url))
+            except ET.ParseError as e:
+                raise ProviderFormatError(f"the bucket listing is not XML: {url}: {e}",
+                                          details={"url": url}) from e
+            if not root.tag.endswith("ListBucketResult"):
+                raise ProviderFormatError(f"the bucket answered {root.tag!r}, not a listing: {url}",
+                                          details={"url": url})
+            for c in root.findall("{*}Contents"):
+                key = c.findtext("{*}Key")
+                size = c.findtext("{*}Size")
+                if key:
+                    out.append(S3Object(key=key, size=int(size) if size and size.isdigit() else None))
+            if root.findtext("{*}IsTruncated") != "true":
+                break
+            token = root.findtext("{*}NextContinuationToken")
+            if not token:
+                raise ProviderFormatError(f"a truncated listing without a continuation token: {url}",
+                                          details={"url": url})
+        else:  # never cut a listing short without saying so
+            raise ProviderFormatError(f"more than {MAX_PAGES} listing pages under {prefix} in {self.base}",
+                                      details={"bucket": self.base, "prefix": prefix})
+        if not out:
+            raise DataMissingError(
+                f"no files under {prefix} in {self.base}",
+                hint="the provider may have reorganised its archive; download by hand and run "
+                     "spacescans data import <dataset> <files or folders>",
+                details={"bucket": self.base, "prefix": prefix})
+        return out
+
+
+def _s3(man: Manifest, ds: Dataset, transport: Transport, **retry: Any) -> Iterator[RemoteFile]:
+    dl = ds.download
+    lister = S3Lister(dl.base, transport, **retry)
+    seen: set[str] = set()
+    for spec in dl.prefixes:
+        for prefix, _ in man.expand(spec["path"], spec.get("vars")):
+            for obj in lister.objects(prefix):
+                name = obj.key.rsplit("/", 1)[-1]
+                target = route(man, ds, name)[0]
+                if target is None or target in seen:
+                    continue
+                seen.add(target)
+                yield RemoteFile(url=lister.object_url(obj.key), target=target, name=name,
+                                 bytes=obj.size)
+
+
 def route(man: Manifest, ds: Dataset, name: str) -> tuple[str | None, str, bytes]:
     """(target, reason when None, expected signature) for a file name, by import rules."""
     reason = "name does not match"
@@ -277,7 +390,7 @@ def route(man: Manifest, ds: Dataset, name: str) -> tuple[str | None, str, bytes
 
 
 def remote_files(man: Manifest, ds: Dataset, *, transport: Transport, **retry: Any) -> Iterator[RemoteFile]:
-    """The files of a provider-scripted dataset (Box listing makes requests)."""
+    """The files of a provider-scripted dataset (Box and S3 listings make requests)."""
     if ds.download is None:
         raise ValueError(f"{ds.key} has no download block")
     method = ds.download.method
@@ -285,4 +398,6 @@ def remote_files(man: Manifest, ds: Dataset, *, transport: Transport, **retry: A
         return _files(man, ds)
     if method == "daily":
         return _daily(man, ds)
+    if method == "s3":
+        return _s3(man, ds, transport, **retry)
     return _box(man, ds, transport, **retry)

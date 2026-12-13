@@ -36,7 +36,7 @@ ARTIFACT_STATUSES = ("available", "pending_upload")
 ACQUIRE_MODES = ("mirror", "provider-manual", "provider-scripted", "generated")
 RULE_TYPES = ("files", "count", "one_per", "daily", "nonempty_dir")
 MIRROR_TYPES = ("sharepoint-share", "http", "file")
-DOWNLOAD_METHODS = ("files", "daily", "box")
+DOWNLOAD_METHODS = ("files", "daily", "box", "s3")
 GENERATORS = ("templates",)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -108,7 +108,9 @@ class Download:
     (``url`` may use ``{year}``, ``{mm}``, ``{dd}``, ``{yyyymmdd}`` and the
     rule's vars). ``box``: files listed from WashU Box shared folders
     (``base``, ``shares``) and routed to their folders by the dataset's
-    ``import`` rules.
+    ``import`` rules. ``s3``: the files directly in each folder (``prefixes``,
+    expanded with their vars) of a public S3 bucket (``base``), listed with
+    ListObjectsV2 and routed by the dataset's ``import`` rules.
     """
 
     method: str
@@ -118,6 +120,7 @@ class Download:
     gunzip: bool = False               # the download is .gz; unpack it into place
     magic: str = ""                    # hex signature the downloaded bytes start with
     shares: tuple[Mapping[str, Any], ...] = ()
+    prefixes: tuple[Mapping[str, Any], ...] = ()   # s3: {"path": "folder/", "vars": {...}}
     page_size: int = 20
     reference_download_bytes: Mapping[str, int] = field(default_factory=dict)  # target -> bytes
     note: str = ""
@@ -514,9 +517,25 @@ def _parse_download(raw: Mapping[str, Any], where: str, layout: Sequence[Mapping
             _req(sh, "paths", list, f"{where} shares[{i}]")
         if not imports:
             raise ManifestError(f"{where}: method 'box' routes files by the dataset's 'import' rules")
+    prefixes: tuple[Mapping[str, Any], ...] = ()
+    if method == "s3":
+        if not _req(raw, "base", str, where).startswith(("https://", "http://")):
+            raise ManifestError(f"{where}: base must be the bucket's http(s) URL")
+        prefixes = tuple(_req(raw, "prefixes", list, where))
+        if not prefixes:
+            raise ManifestError(f"{where}: prefixes must name at least one folder")
+        for i, pf in enumerate(prefixes):
+            if not isinstance(pf, Mapping):
+                raise ManifestError(f"{where} prefixes[{i}]: must be an object with 'path'")
+            if not _req(pf, "path", str, f"{where} prefixes[{i}]").endswith("/"):
+                raise ManifestError(f"{where} prefixes[{i}]: path must end with '/' (a folder)")
+            if not isinstance(pf.get("vars", {}), Mapping):
+                raise ManifestError(f"{where} prefixes[{i}]: vars must be an object")
+        if not imports:
+            raise ManifestError(f"{where}: method 's3' routes files by the dataset's 'import' rules")
     return Download(method=method, url=raw.get("url", ""), base=raw.get("base", ""),
                     range=bool(raw.get("range", True)), gunzip=bool(raw.get("gunzip", False)),
-                    magic=magic, shares=shares, page_size=int(raw.get("page_size", 20)),
+                    magic=magic, shares=shares, prefixes=prefixes, page_size=int(raw.get("page_size", 20)),
                     reference_download_bytes=dict(raw.get("reference_download_bytes") or {}),
                     note=raw.get("note", ""))
 
