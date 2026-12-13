@@ -1,3 +1,19 @@
+# spacescans (development version)
+
+## Bug fixes
+
+* `ss_fetch("acag", accept_terms = "acag-v5na05")` downloads ACAG PM2.5
+  Composition again. ACAG moved its North American archive from four WashU
+  Box shared folders, which now answer HTTP 404, to a public Amazon S3
+  bucket linked from satpm.org; the download lists that archive and gets the
+  same 2,912 files for 2013-2019. The terms id is unchanged; the terms record
+  now follows the provider's statement that the data are licensed under
+  CC BY 4.0.
+* NPS Soundscape Noise reports the year 2015 (it said 2020), the year the
+  National Park Service issued the sound model the rasters come from.
+  `ss_coverage()` shows the new year; linked values do not change, because a
+  time-invariant source is not filtered by year.
+
 # spacescans 0.3.6
 
 ## New features
