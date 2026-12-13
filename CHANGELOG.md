@@ -4,6 +4,30 @@ The Python package (`spacescans` on PyPI) and the R package in `r/` share versio
 release tags. R-specific changes are listed in more detail in `r/NEWS.md`. Versions before 0.3.0
 have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
+## Unreleased
+
+### Fixed
+
+- ACAG PM2.5 Composition downloads again. ACAG moved its North American archive from the four
+  WashU Box shared folders, which answered HTTP 404 on 2026-12-11, to a public Amazon S3 bucket
+  (`satpmdata`) linked from the V5.NA.05 page of satpm.org. `fetch` now lists the 16 biweekly
+  folders there and downloads the same files: the 2,912 files of 2013–2019 have the names and
+  sizes of the Box copies. `--accept-terms acag-v5na05` is unchanged.
+
+### Added
+
+- Download method `s3` in the data manifest: the files directly in each listed folder
+  (`prefixes`, with vars) of a public S3 bucket (`base`), listed with ListObjectsV2
+  (`delimiter=/`, paged) and routed by the dataset's `import` rules. Objects are fetched with
+  Range, so an interrupted file resumes. A folder with no files, or a bucket that answers 403 or
+  404, is a `DataMissingError` before anything is downloaded.
+
+### Changed
+
+- The ACAG licence, redistribution note and terms record (`acag-v5na05`) follow the provider's
+  statement that "Sat PM₂.₅ data V5.NA.05/V5.NA.05.02 are licensed under CC BY 4.0": use and
+  redistribution with attribution. The project still does not mirror ACAG.
+
 ## 0.3.6 (2026-11-30)
 
 ### Added
