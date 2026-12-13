@@ -47,7 +47,8 @@ TestPyPI. On 2026-10-23 the authors chose to publish the package under its own n
   `walkability`, `cbp_zcta5` or `fara_tract`, and reports the templates as not on the mirror
   (`spacescans data prepare` can build the two templates locally). The 7 files are staged and
   checked in `tier2-artifacts/mirror-upload/`. Upload them, unchanged, to the root of the
-  OneDrive share `Documents/spacescans-data`, then run
+  OneDrive share `Documents/spacescans-pipeline-data` (in the OneDrive web view: My files,
+  `spacescans-pipeline-data`), then run
   `spacescans data mirror-check --write-manifest` and commit the manifest change.
 - [ ] CI is green on `main`: `test.yml`, `test-extras.yml` and `r-check.yml` (start `r-check.yml`
   with Run workflow if no push has triggered it on the release commit).
