@@ -109,3 +109,65 @@ def test_refuses_when_tracts_match_nothing(tmp_path: Path) -> None:
         Path(r.config.source.file), index=False)
     with pytest.raises(ValueError, match="matched nothing"):
         r.compute_patient_exposure(_patients())
+
+
+# --- years: the files on disk for the linked years, read for the cohort's years only ---
+
+def _write_year(d: Path, year: int, start: str, o3_first: float, pm_first: float, days: int = 10) -> None:
+    dates = pd.date_range(start, periods=days)
+    o3 = pd.DataFrame({"Date": dates.strftime("%Y/%m/%d"), "FIPS": FIPS, "Longitude": -84.3, "Latitude": 30.4,
+                       "ozone_daily_8hour_maximum(ppb)": [o3_first + i for i in range(days)], "se": 1.0})
+    pm = pd.DataFrame({"Date": dates.strftime("%Y/%m/%d"), "FIPS": FIPS, "Longitude": -84.3, "Latitude": 30.4,
+                       "pm25_daily_average(ug/m3)": [pm_first + i for i in range(days)], "se": 1.0})
+    o3.to_csv(d / f"{year}_ozone_daily_8hour_maximum.txt", index=False)
+    pm.to_csv(d / f"{year}_pm25_daily_average.txt", index=False)
+
+
+def test_links_a_year_after_2019_when_its_files_are_present(tmp_path: Path) -> None:
+    """The reader once held the 2013-2019 file names; a later year's files were never opened."""
+    r = _reader(tmp_path, "episode")
+    _write_year(Path(r.config.exposure.file), 2021, "2021-03-01", 40.0, 8.0)
+    patients = pd.DataFrame({"PATID": ["P1"], "geoid": [0], "start": ["2021-03-01"], "end": ["2021-03-05"]})
+    out = r.compute_patient_exposure(patients)
+    assert out.loc[0, "o3"] == pytest.approx(42.0)       # 40..44
+    assert out.loc[0, "pm25"] == pytest.approx(10.0)     # 8..12
+
+
+def test_reads_only_the_files_of_the_years_the_cohort_spans(tmp_path: Path, monkeypatch) -> None:
+    import spacescans.plugins.readers.faqsd as mod
+    r = _reader(tmp_path, "episode")
+    _write_year(Path(r.config.exposure.file), 2014, "2014-01-01", 50.0, 9.0)
+    seen: list[str] = []
+    real_o3, real_pm = mod._read_o3, mod._read_pm25
+    monkeypatch.setattr(mod, "_read_o3", lambda p: (seen.append(Path(p).name), real_o3(p))[1])
+    monkeypatch.setattr(mod, "_read_pm25", lambda p: (seen.append(Path(p).name), real_pm(p))[1])
+    out = r.compute_patient_exposure(_patients())                  # both episodes lie in 2013
+    assert sorted(seen) == ["2013_ozone_daily_8hour_maximum.txt", "2013_pm25_daily_average.txt"]
+    assert out.set_index("geoid").loc[0, "o3"] == pytest.approx(32.0)
+
+
+def test_the_configured_years_decide_which_files_are_linked(tmp_path: Path) -> None:
+    """time.years is the catalog's window: a file of another year on disk is not linked."""
+    r = _reader(tmp_path, "episode")
+    r.config.time.years = [2013]
+    _write_year(Path(r.config.exposure.file), 2014, "2014-01-01", 50.0, 9.0)
+    spans = pd.DataFrame({"PATID": ["P1"], "geoid": [0], "start": ["2013-01-06"], "end": ["2014-01-05"]})
+    with pytest.warns(UserWarning, match=r"cohort years \[2014\] are outside the linked years"):
+        out = r.compute_patient_exposure(spans)
+    assert out.loc[0, "o3"] == pytest.approx(37.0)       # 2013-01-06..10 only: 35..39
+
+
+def test_a_year_with_only_its_ozone_file_still_links_ozone(tmp_path: Path) -> None:
+    """Each measure is read from the files it has: a year whose PM2.5 file is absent gives
+    ozone and an empty PM2.5, as before the files were looked up by year."""
+    r = _reader(tmp_path, "episode")
+    d = Path(r.config.exposure.file)
+    _write_year(d, 2014, "2014-01-01", 50.0, 9.0)
+    (d / "2014_pm25_daily_average.txt").unlink()
+    patients = pd.DataFrame({"PATID": ["P1", "P2"], "geoid": [0, 1],
+                             "start": ["2013-01-01", "2014-01-01"], "end": ["2013-01-05", "2014-01-05"]})
+    with pytest.warns(UserWarning, match=r"cohort years \[2014\] have no file"):
+        out = r.compute_patient_exposure(patients).set_index("PATID")
+    assert out.loc["P1", "o3"] == pytest.approx(32.0) and out.loc["P1", "pm25"] == pytest.approx(7.0)
+    assert out.loc["P2", "o3"] == pytest.approx(52.0)        # 50..54
+    assert pd.isna(out.loc["P2", "pm25"])

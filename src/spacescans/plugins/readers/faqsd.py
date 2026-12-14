@@ -26,7 +26,7 @@ import os
 import sqlite3
 import warnings
 
-from spacescans.linkage.helpers import resolve_output_grouping
+from spacescans.linkage.helpers import cohort_years, resolve_output_grouping
 from pathlib import Path
 
 import pandas as pd
@@ -43,25 +43,32 @@ _WEIGHTS_CANDIDATES = [
     "output_modularized/270m/TRACT/C3/buffer270mTRACT25m.pkl",
 ]
 
-_O3_FILENAMES = [
-    "2013_ozone_daily_8hour_maximum.txt",
-    "2014_ozone_daily_8hour_maximum.txt",
-    "2015_ozone_daily_8hour_maximum.txt",
-    "2016_ozone_daily_8hour_maximum.txt",
-    "2017_ozone_daily_8hour_maximum.txt",
-    "2018_ozone_daily_8hour_maximum.txt",
-    "2019_ozone_daily_8hour_maximum.txt",
-]
+# EPA names one file per year and measure: <year>_ozone_daily_8hour_maximum.txt and
+# <year>_pm25_daily_average.txt. The years linked are the configuration's (time.years, the
+# catalog's window); the folder is searched for them instead of a list of names kept here,
+# so a year added to the catalog needs no change to this reader.
+_O3_SUFFIX = "_ozone_daily_8hour_maximum.txt"
+_PM25_SUFFIX = "_pm25_daily_average.txt"
 
-_PM25_FILENAMES = [
-    "2013_pm25_daily_average.txt",
-    "2014_pm25_daily_average.txt",
-    "2015_pm25_daily_average.txt",
-    "2016_pm25_daily_average.txt",
-    "2017_pm25_daily_average.txt",
-    "2018_pm25_daily_average.txt",
-    "2019_pm25_daily_average.txt",
-]
+
+def _year_files(data_dir: Path, suffix: str, years=None) -> dict[int, Path]:
+    """The yearly files ``<year><suffix>`` of a folder, by year; ``years`` keeps those years."""
+    found = {}
+    for path in data_dir.glob(f"[0-9][0-9][0-9][0-9]{suffix}"):
+        year = int(path.name[:4])
+        if years is None or year in years:
+            found[year] = path
+    return dict(sorted(found.items()))
+
+
+def _span(years) -> str:
+    """Years for a message: ``2013-2022`` when they run without a gap, else each one."""
+    years = sorted(years)
+    if not years:
+        return "none"
+    if years == list(range(years[0], years[-1] + 1)):
+        return f"{years[0]}-{years[-1]}"
+    return ", ".join(str(y) for y in years)
 
 
 def _find_weights(repo_root: Path) -> Path:
@@ -136,8 +143,9 @@ class FAQSDExposureSource:
         weights = self._load_weights(repo_root)
         tract_list = set(weights["GEOID10"].unique().tolist())
 
-        o3_files = [data_dir / fn for fn in _O3_FILENAMES if (data_dir / fn).exists()]
-        pm25_files = [data_dir / fn for fn in _PM25_FILENAMES if (data_dir / fn).exists()]
+        wanted = set(years) if years else None
+        o3_files = list(_year_files(data_dir, _O3_SUFFIX, wanted).values())
+        pm25_files = list(_year_files(data_dir, _PM25_SUFFIX, wanted).values())
 
         o3 = pd.concat([_read_o3(f).loc[lambda d: d["fips"].isin(tract_list)] for f in o3_files],
                        ignore_index=True)
@@ -188,13 +196,18 @@ class FAQSDExposureSource:
         if not data_dir.is_dir():
             data_dir = data_dir.parent
 
-        o3_files = [data_dir / fn for fn in _O3_FILENAMES if (data_dir / fn).exists()]
-        pm25_files = [data_dir / fn for fn in _PM25_FILENAMES if (data_dir / fn).exists()]
+        o3_by_year = _year_files(data_dir, _O3_SUFFIX)
+        pm25_by_year = _year_files(data_dir, _PM25_SUFFIX)
 
-        if not o3_files:
+        if not o3_by_year:
             raise FileNotFoundError(f"No FAQSD ozone text files found in {data_dir}")
-        if not pm25_files:
+        if not pm25_by_year:
             raise FileNotFoundError(f"No FAQSD PM2.5 text files found in {data_dir}")
+
+        # The linked years: the configuration's (a catalog template names the catalog's
+        # window), or every year on disk when the configuration names none.
+        linked = getattr(getattr(self.config, "time", None), "years", None)
+        linked = set(linked) if linked else None
 
         # Prepare patients
         vsehr = patients[["PATID", "geoid", "start", "end"]].copy()
@@ -210,7 +223,7 @@ class FAQSDExposureSource:
         # an end-to-end test. Say which years are on disk and which the
         # cohort needs instead.
         years_on_disk = sorted(
-            {int(Path(f).name[:4]) for f in o3_files} & {int(Path(f).name[:4]) for f in pm25_files}
+            y for y in set(o3_by_year) & set(pm25_by_year) if linked is None or y in linked
         )
         y0 = int(pd.to_datetime(vsehr["start"]).dt.year.min())
         y1 = int(pd.to_datetime(vsehr["end"]).dt.year.max())
@@ -219,18 +232,30 @@ class FAQSDExposureSource:
             raise FileNotFoundError(
                 f"FAQSD: no yearly file overlaps the cohort. Cohort spans {y0}-{y1}; "
                 f"files present for {years_on_disk or 'no years'} in {data_dir}"
+                + (f" (linked years {_span(linked)})" if linked else "")
             )
-        missing_years = [y for y in needed if y not in years_on_disk]
+        outside = [y for y in needed if linked is not None and y not in linked]
+        if outside:
+            warnings.warn(
+                f"FAQSD: cohort years {outside} are outside the linked years {_span(linked)}; "
+                "episodes falling entirely in those years will be unlinked"
+            )
+        missing_years = [y for y in needed if y not in years_on_disk and y not in outside]
         if missing_years:
             warnings.warn(
                 f"FAQSD: cohort years {missing_years} have no file in {data_dir}; "
                 "episodes falling entirely in those years will be unlinked"
             )
 
-        o3 = pd.concat([_read_o3(f).loc[lambda d: d["fips"].isin(tract_list)] for f in o3_files],
-                       ignore_index=True)
-        pm25 = pd.concat([_read_pm25(f).loc[lambda d: d["fips"].isin(tract_list)] for f in pm25_files],
-                         ignore_index=True)
+        # Only the years an episode overlaps are read: each file is about 1.7 GB of text,
+        # and a year no episode touches matches nothing in the daily join below. Each
+        # measure is read from the files it has, so a year with one file still gives that one.
+        read_years = cohort_years(vsehr, sorted(
+            y for y in set(o3_by_year) | set(pm25_by_year) if linked is None or y in linked))
+        o3 = pd.concat([_read_o3(o3_by_year[y]).loc[lambda d: d["fips"].isin(tract_list)]
+                        for y in read_years if y in o3_by_year], ignore_index=True)
+        pm25 = pd.concat([_read_pm25(pm25_by_year[y]).loc[lambda d: d["fips"].isin(tract_list)]
+                          for y in read_years if y in pm25_by_year], ignore_index=True)
         if o3.empty or pm25.empty:
             raise ValueError(
                 "FAQSD: no rows left after restricting to the cohort's tracts — "
