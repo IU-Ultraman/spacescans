@@ -233,10 +233,11 @@ def test_real_manifest_statuses_for_an_empty_dir(data_dir):
     rep = status(data_dir=data_dir)
     st = {v.variable: v.status for v in rep.variables}
     # One fetch from the mirror away (the value tables went up on 2026-10-23).
-    for key in ("noise", "tiger_proximity", "nhd_bluespace", "ndi", "walkability", "cbp_zcta5", "fara_tract"):
+    for key in ("noise", "tiger_proximity", "nhd_bluespace", "ndi", "walkability", "cbp_zcta5", "fara_tract",
+                "faqsd"):                                  # FAQSD: on the mirror since 0.3.8
         assert st[key] == "missing", key
     # Each needs a provider download (terms to accept, or a manual step).
-    for key in ("vnl", "temis", "acag", "faqsd"):
+    for key in ("vnl", "temis", "acag"):
         assert st[key] == "action_required", key
     man = load_manifest()
     total = sum(a.bytes for a in man.artifacts.values() if a.available)

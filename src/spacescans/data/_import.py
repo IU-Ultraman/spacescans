@@ -1,9 +1,11 @@
 """``import_files()``: place provider files the user downloaded by hand.
 
-For datasets spacescans does not download (VNL needs an EOG login; TEMIS,
-FAQSD and ACAG come from their providers), the user downloads the files and
-this puts them where the readers look. The destination comes from the
-dataset's layout rules:
+For datasets spacescans does not download (VNL needs an EOG login; TEMIS and
+ACAG come from their providers), and for a mirrored dataset whose manifest
+entry also says how to get its files from the provider by hand (FAQSD:
+EPA's ``.txt.gz``), the user downloads the files and this puts them where the
+readers look. Other mirrored datasets are refused: fetch them. The
+destination comes from the dataset's layout rules:
 
 * ``files``   - the file name must be one of the expected names;
 * ``one_per`` - the name must match the rule's regex (VNL: one per year);
@@ -120,7 +122,7 @@ def import_files(dataset: str, paths: Sequence[str | os.PathLike[str]], *,
     man = coerce_manifest(manifest)
     root = resolve_data_dir(data_dir)
     ds = man.dataset(dataset)
-    if ds.acquire == "mirror":
+    if ds.acquire == "mirror" and not ds.instructions:   # FAQSD: mirrored, and EPA's files by hand
         raise UsageError(f"{dataset} comes from the project mirror; use fetch (or fetch --mirror DIR)",
                          hint=f"spacescans data fetch --dataset {dataset}")
     matchers = list(_targets(man, ds))

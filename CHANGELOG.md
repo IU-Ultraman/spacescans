@@ -10,14 +10,28 @@ have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
 - A weekly check that the data providers and the project mirror still serve the catalog's data
   (`tools/provider_check.py`, run by `.github/workflows/provider-check.yml` on Mondays). It lists
-  the files `spacescans data fetch` downloads from ACAG, EPA FAQSD and KNMI TEMIS, compares the
-  listing with the count the layout needs, and reads the first bytes of a sample (every file
+  the files `spacescans data fetch` downloads from ACAG and KNMI TEMIS, compares the listing
+  with the count the layout needs, and reads the first bytes of a sample (every file
   when there are at most 30, otherwise one per folder) against each dataset's file signature, so
   an error page served with HTTP 200 fails; it reads one TIGER/Line county road file per catalog
   year, opens every dataset's source and terms page, and runs the mirror check on every
   mirrored artifact. A failure opens one issue labelled `provider-check`, later failures comment
   on it, and the first run that passes closes it. Run against the 0.3.6 manifest it fails on the
   ACAG Box shares (HTTP 404), the breakage that 0.3.7 fixed. It does not look for newer years.
+
+### Changed
+
+- EPA FAQSD Air Quality downloads from the project mirror. `spacescans data fetch --dataset faqsd`
+  (R: `ss_fetch("faqsd")`) fetches seven yearly archives for 2013–2019 (6.6 GB), each resumable
+  and checked against its published sha256, and unpacks them under the names EPA publishes
+  (23.3 GB), instead of 14 files from EPA's server, which streams at about 0.25 MB/s and cannot
+  resume. The files and the linked values are unchanged: each archive holds EPA's two files of
+  its year, byte for byte, and a small MANIFEST file with their sources and checksums. No terms
+  need accepting; `--accept-terms epa-faqsd` is still accepted, so earlier commands run
+  unchanged. FAQSD data already in place, for example from EPA through 0.3.7, is used as it is
+  and not downloaded again; a data directory that lacks some of the years fetches all seven
+  archives. Files downloaded from EPA by hand can still be placed with
+  `spacescans data import faqsd`.
 
 ## 0.3.7 (2026-12-13)
 

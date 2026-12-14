@@ -170,6 +170,90 @@
       "dest": "TEMIS/C3",
       "note": "Grid definition only (all zeros): 0.25 degree, 1,440 x 720 cells, int16, north-up, EPSG:4326; contains no TEMIS UV values. spacescans data prepare templates regenerates it byte for byte. An earlier version with real UV values is in spacescans-web history (c186b94); never mirror that one.",
       "generate": "templates"
+    },
+    "faqsd_2013_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "1f891845a52563c3f50b29bdf1ccb98ae401d7d84d700f84503c5ca6e83cd102",
+      "bytes": 947832888,
+      "extracted_bytes": 3429830184,
+      "payload_bytes": 3429830184,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2013 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2013_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2014_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "9bd059a59c4c2bfa86f1b3a3214751102c8245649296945c68301854c21080be",
+      "bytes": 930054947,
+      "extracted_bytes": 3429830184,
+      "payload_bytes": 3429830184,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2014 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2014_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2015_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "fc79af0c1ac1a1a48f64e4148b6523a2abe3f8701d2245a702381350a42d0092",
+      "bytes": 947063639,
+      "extracted_bytes": 3085515391,
+      "payload_bytes": 3085515391,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2015 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2015_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2016_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "e6caae50792eac68bf533aaa069f33c164ef3724e1cea1c07046e5ec466d1550",
+      "bytes": 948051479,
+      "extracted_bytes": 3091908051,
+      "payload_bytes": 3091908051,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2016 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2016_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2017_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "de248e7768fb18691852514b409968bb120294d775ee4382ccee0f623d4baec7",
+      "bytes": 927114007,
+      "extracted_bytes": 3429830184,
+      "payload_bytes": 3429830184,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2017 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2017_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2018_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "151083b40a4d17afd60ece21ac3f379f3104a59e1005b0f922a701edb96f5ac5",
+      "bytes": 927078630,
+      "extracted_bytes": 3429830184,
+      "payload_bytes": 3429830184,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2018 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2018_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2019_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "b7ca55f35d1ea3fcc6968c16a63bd7afadeda8ed5d628d9ea6f467adae1cfd86",
+      "bytes": 925576444,
+      "extracted_bytes": 3429830184,
+      "payload_bytes": 3429830184,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2019 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2019_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
     }
   },
   "datasets": {
@@ -470,7 +554,8 @@
     },
     "faqsd": {
       "title": "US EPA FAQSD daily ozone (8-hour maximum) and PM2.5 (daily average) by 2010 census tract, 2013-2019",
-      "acquire": "provider-scripted",
+      "acquire": "mirror",
+      "artifacts": ["faqsd_2013_v1.tar.gz", "faqsd_2014_v1.tar.gz", "faqsd_2015_v1.tar.gz", "faqsd_2016_v1.tar.gz", "faqsd_2017_v1.tar.gz", "faqsd_2018_v1.tar.gz", "faqsd_2019_v1.tar.gz"],
       "provider": "US EPA, Fused Air Quality Surfaces Using Downscaling (FAQSD), via RSIG",
       "license": "US federal public domain",
       "redistribution": "allowed",
@@ -481,27 +566,14 @@
         "url": "https://www.epa.gov/hesc/rsig-related-downloadable-data-files#faqsd",
         "license": "US federal public domain",
         "account": false,
-        "summary": "Public domain. Downloads come from EPA's server, which does not support resuming and streams at about 0.25 MB/s."
+        "summary": "Public domain. Since 0.3.8 the files come from the project mirror and need no acceptance; --accept-terms epa-faqsd is still accepted, so earlier commands run unchanged."
       },
       "instructions": [
-        "spacescans data fetch --dataset faqsd --accept-terms epa-faqsd downloads them for you: one unbroken connection per file (no overall time cap), size and gzip checks, then gunzip into place; already present files are skipped. Or by hand:",
+        "spacescans data fetch --dataset faqsd downloads them from the project mirror: one archive per year (7 archives, about 6.6 GB), resumable and checked against its sha256, unpacked into <data_dir>/FAQSD/C4/ under the names EPA publishes (about 23.3 GB). Or by hand from EPA:",
         "Download https://ofmpub.epa.gov/rsig/rsigserver?data/FAQSD/outputs/{year}_{kind}.txt.gz for year 2013-2019 and kind ozone_daily_8hour_maximum, pm25_daily_average (14 files, about 6.5 GB compressed).",
         "EPA's server ignores Range requests and streams at about 0.25 MB/s, so each 470 MB file needs one unbroken connection of about 30 minutes; never cap a download below about 3 hours.",
         "gunzip each file into <data_dir>/FAQSD/C4/{year}_{kind}.txt and keep the names exactly as published (about 23.3 GB unpacked)."
       ],
-      "estimate": {"download_bytes": 6500000000, "disk_bytes": 23332000000},
-      "download": {"method": "files", "url": "https://ofmpub.epa.gov/rsig/rsigserver?data/FAQSD/outputs/{year}_{kind}.txt.gz", "range": false, "gunzip": true, "magic": "1f8b",
-                   "note": "EPA's rsigserver ignores Range and streams at about 0.25 MB/s: every attempt starts from byte 0 on one long connection. reference_download_bytes are the Content-Length values seen on 2026-09-15.",
-                   "reference_download_bytes": {
-                     "FAQSD/C4/2016_ozone_daily_8hour_maximum.txt": 477113499,
-                     "FAQSD/C4/2016_pm25_daily_average.txt": 470578491,
-                     "FAQSD/C4/2017_ozone_daily_8hour_maximum.txt": 467295166,
-                     "FAQSD/C4/2017_pm25_daily_average.txt": 459887896,
-                     "FAQSD/C4/2018_ozone_daily_8hour_maximum.txt": 467215780,
-                     "FAQSD/C4/2018_pm25_daily_average.txt": 459925401,
-                     "FAQSD/C4/2019_ozone_daily_8hour_maximum.txt": 466650018,
-                     "FAQSD/C4/2019_pm25_daily_average.txt": 458994968
-                   }},
       "layout": [
         {"rule": "files", "path": "FAQSD/C4/{year}_{kind}.txt", "vars": {"year": "@years_2013_2019", "kind": "@faqsd_kinds"},
          "reference_bytes": {

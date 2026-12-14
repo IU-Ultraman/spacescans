@@ -20,6 +20,17 @@ PUBLISHED = {
     "noise_v1.tar.gz": ("e93e63aa81ca069d00b28ff8b9894f5c3b4563e9de7417e4c2d9f6c73afc31f9", 1191982269),
     "fara_nationwide_2010_2019_interpolated.Rda": ("4d03fc173de6a67bc7885c42173f033f0f6b6d13d487a263874abdba43f4517e", 447630044),
 }
+# EPA FAQSD, one archive per year, on the mirror since 2026-12-14 (lines of the published
+# SHA256SUMS.txt; the 2020-2022 archives are there too and come with the later catalog years).
+FAQSD_ARCHIVES = {
+    "faqsd_2013_v1.tar.gz": ("1f891845a52563c3f50b29bdf1ccb98ae401d7d84d700f84503c5ca6e83cd102", 947832888),
+    "faqsd_2014_v1.tar.gz": ("9bd059a59c4c2bfa86f1b3a3214751102c8245649296945c68301854c21080be", 930054947),
+    "faqsd_2015_v1.tar.gz": ("fc79af0c1ac1a1a48f64e4148b6523a2abe3f8701d2245a702381350a42d0092", 947063639),
+    "faqsd_2016_v1.tar.gz": ("e6caae50792eac68bf533aaa069f33c164ef3724e1cea1c07046e5ec466d1550", 948051479),
+    "faqsd_2017_v1.tar.gz": ("de248e7768fb18691852514b409968bb120294d775ee4382ccee0f623d4baec7", 927114007),
+    "faqsd_2018_v1.tar.gz": ("151083b40a4d17afd60ece21ac3f379f3104a59e1005b0f922a701edb96f5ac5", 927078630),
+    "faqsd_2019_v1.tar.gz": ("b7ca55f35d1ea3fcc6968c16a63bd7afadeda8ed5d628d9ea6f467adae1cfd86", 925576444),
+}
 # Value tables committed in spacescans-web, on the mirror since 2026-10-23.
 VALUE_TABLES = {
     "ndi_bg_acs5_2008_2012_to_2020_2024_nationwide_summaryfile_xgboost.rds": "NDI/C4",
@@ -43,8 +54,9 @@ def test_manifest_matches_schema():
 def test_mirror_archives_carry_the_published_checksums():
     m = load_manifest()
     available = {n: a for n, a in m.artifacts.items() if a.status == "available"}
-    assert set(available) == set(PUBLISHED) | set(VALUE_TABLES) | {"acag_template.tif", "temis_template.tif"}
-    for name, (sha, size) in PUBLISHED.items():
+    assert set(available) == (set(PUBLISHED) | set(VALUE_TABLES) | set(FAQSD_ARCHIVES)
+                              | {"acag_template.tif", "temis_template.tif"})
+    for name, (sha, size) in {**PUBLISHED, **FAQSD_ARCHIVES}.items():
         assert (available[name].sha256, available[name].bytes) == (sha, size), name
     # extracted_bytes is the web manifest's value; payload_bytes leaves out
     # the AppleDouble members extraction skips (county -1,056 B etc.).
@@ -94,17 +106,20 @@ def test_provider_licence_notes():
         if ds.acquire != "mirror":
             assert ds.instructions, ds.key
             assert ds.layout, ds.key
-    # Provider data are never mirrored. FAQSD, TEMIS and ACAG have scripted
-    # downloads, which run only with their terms accepted in the call; VNL
-    # needs an EOG login, so it stays manual.
-    for key in ("vnl", "acag", "faqsd", "temis_uv_raw"):
+    # TEMIS (no redistribution grant) and ACAG are not mirrored: their scripted downloads run
+    # only with their terms accepted in the call; VNL needs an EOG login, so it stays manual.
+    # FAQSD, US public domain, comes from the project mirror since 0.3.8 (EPA's server streams
+    # at about 0.25 MB/s and cannot resume); its terms record stays, so --accept-terms epa-faqsd
+    # is still a known id.
+    for key in ("vnl", "acag", "temis_uv_raw"):
         assert not m.datasets[key].artifacts
         assert m.datasets[key].terms is not None
     assert m.datasets["vnl"].acquire == "provider-manual" and not m.datasets["vnl"].scripted
-    for key, method in (("acag", "s3"), ("faqsd", "files"), ("temis_uv_raw", "daily")):
+    for key, method in (("acag", "s3"), ("temis_uv_raw", "daily")):
         assert m.datasets[key].acquire == "provider-scripted" and m.datasets[key].scripted
         assert m.datasets[key].download.method == method
-    assert m.datasets["faqsd"].download.range is False and m.datasets["faqsd"].download.gunzip
+    assert faqsd.acquire == "mirror" and not faqsd.scripted and faqsd.download is None
+    assert faqsd.artifacts == tuple(FAQSD_ARCHIVES) and faqsd.terms.id == "epa-faqsd"
     assert m.datasets["temis_uv_raw"].download.url.startswith("https://d1qb6yzwaaq4he.cloudfront.net/")
     # ACAG's archive on S3 (linked from satpm.org since the WashU Box shares went away):
     # the 16 biweekly folders, total PM2.5 and seven species, plain and FromBiomass.
@@ -164,6 +179,46 @@ def test_template_expansion():
     assert len(paths) == 51 * 4
     assert paths[0] == "BG/C3/tl_2010_01_bg10/tl_2010_01_bg10.shp"
     assert m.resolve_values("@years_2013_2019") == [str(y) for y in range(2013, 2020)]
+
+
+def test_faqsd_archives_and_plan(tmp_path):
+    """FAQSD (0.3.8): seven yearly archives on the mirror, each EPA's two files of its year plus
+    a small MANIFEST; a fetch from an empty directory needs no terms."""
+    from spacescans.data import plan
+    m = load_manifest()
+    raw = json.loads(MANIFEST_PATH.read_text())
+    ref = raw["datasets"]["faqsd"]["layout"][0]["reference_bytes"]
+    for name in FAQSD_ARCHIVES:
+        a, year = m.artifacts[name], name.split("_")[1]
+        assert a.kind == "tar" and a.roots == ("FAQSD/C4",) and a.files == 3, name
+        two = sum(v for k, v in ref.items() if k.startswith(f"FAQSD/C4/{year}_"))
+        assert 0 < a.payload_bytes - two < 4096, name            # the MANIFEST file
+    p = plan(datasets=["faqsd"], data_dir=tmp_path, manifest=m)
+    assert [i.artifact for i in p.items] == list(FAQSD_ARCHIVES)
+    assert p.terms_required == [] and p.manual == []
+    assert p.download_bytes == sum(size for _, size in FAQSD_ARCHIVES.values())
+    # The 0.3.7 command still runs: the terms id is known, and no longer needed.
+    p = plan(datasets=["faqsd"], data_dir=tmp_path, manifest=m, accept_terms=["epa-faqsd"])
+    assert [i.artifact for i in p.items] == list(FAQSD_ARCHIVES)
+
+
+def test_faqsd_files_in_place_are_used_and_a_gap_fetches_every_archive(tmp_path):
+    """Files already in place (for example from EPA through 0.3.7) are used as they are; a
+    directory that lacks some years fetches all seven archives (the layout is checked per
+    dataset, and the archives share FAQSD/C4)."""
+    from spacescans.data import plan, status
+    m = load_manifest()
+    c4 = tmp_path / "FAQSD" / "C4"
+    c4.mkdir(parents=True)
+    for year in range(2013, 2020):
+        for kind in ("ozone_daily_8hour_maximum", "pm25_daily_average"):
+            (c4 / f"{year}_{kind}.txt").write_text("Date,FIPS,Longitude,Latitude,v,v_stderr\n")
+    d = status(datasets=["faqsd"], data_dir=tmp_path, manifest=m).dataset("faqsd")
+    assert d.status == "unverified" and d.needed_artifacts == []      # usable, no receipts
+    assert plan(datasets=["faqsd"], data_dir=tmp_path, manifest=m).items == []
+    (c4 / "2016_pm25_daily_average.txt").unlink()
+    p = plan(datasets=["faqsd"], data_dir=tmp_path, manifest=m)
+    assert [i.artifact for i in p.items] == list(FAQSD_ARCHIVES)
 
 
 def test_unknown_names_are_usage_errors():

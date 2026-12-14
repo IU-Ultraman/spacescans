@@ -625,17 +625,13 @@ def test_parse_box_page_shapes():
 
 
 def test_real_manifest_provider_files_are_what_the_readers_expect():
-    """No network: the FAQSD and TEMIS file lists come from the layout rules."""
+    """No network: the TEMIS file list comes from the layout rules. (FAQSD comes from the
+    project mirror since 0.3.8 and has no provider download.)"""
     from spacescans.data import load_manifest, remote_files
     from spacescans.data.transport import Transport
 
     man = load_manifest()
-    faqsd = list(remote_files(man, man.datasets["faqsd"], transport=Transport()))
-    assert len(faqsd) == 14
-    assert faqsd[0].url == ("https://ofmpub.epa.gov/rsig/rsigserver?data/FAQSD/outputs/"
-                            "2013_ozone_daily_8hour_maximum.txt.gz")
-    assert faqsd[0].target == "FAQSD/C4/2013_ozone_daily_8hour_maximum.txt"
-    assert sum(1 for f in faqsd if f.reference_bytes) == 8
+    assert man.datasets["faqsd"].download is None
     temis = list(remote_files(man, man.datasets["temis_uv_raw"], transport=Transport()))
     assert len(temis) == 4 * 2555 == 10220                # 7 years incl. 2016-02-29, minus that gap
     assert temis[0].url == "https://d1qb6yzwaaq4he.cloudfront.net/uvradiation/v2.0/2013/01/uvddc20130101.hdf"

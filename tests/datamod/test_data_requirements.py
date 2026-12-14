@@ -36,16 +36,16 @@ def test_requirements_follow_the_manifest():
     assert tiger.default == ["tiger_roads_cache", "county_boundaries"]
     assert set(tiger.needs) == {"tiger_roads_cache", "tiger_roads_raw", "county_boundaries"}
     assert tiger.needs["tiger_roads_raw"].acquire == "provider-manual"
-    faqsd = req["faqsd"]
-    assert faqsd.provider == ["faqsd"] and faqsd.terms == ["epa-faqsd"]
-    assert faqsd.artifacts == ["tract_boundaries_v1.tar.gz"]
-    assert faqsd.needs["faqsd"].acquire == "provider-scripted"
+    faqsd = req["faqsd"]                                   # on the mirror since 0.3.8
+    assert faqsd.provider == [] and faqsd.terms == []
+    assert faqsd.artifacts == ["tract_boundaries_v1.tar.gz"] + [f"faqsd_{y}_v1.tar.gz" for y in range(2013, 2020)]
+    assert faqsd.needs["faqsd"].acquire == "mirror" and faqsd.needs["faqsd"].terms == "epa-faqsd"
     temis = req["temis"]
     assert temis.default == ["temis_template", "temis_uv_raw"]
     assert temis.needs["temis_template"].generate == ["temis_template.tif"]
     # Shared artifacts once across variables (bg for ndi + walkability).
     assert req.artifacts.count("bg_boundaries_v1.tar.gz") == 1
-    assert req.terms == ["epa-faqsd", "knmi-temis"]
+    assert req.terms == ["knmi-temis"]
     json.dumps(req.to_dict())                              # JSON-ready for the bridge
 
 

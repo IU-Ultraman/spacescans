@@ -56,8 +56,8 @@ ss_fetch("noise", dry_run = TRUE)     # what would be downloaded (about 1.2 GB)
 ss_fetch("noise")                     # resumable; shared files only once
 ```
 
-Some provider datasets (for example EPA FAQSD) require you to accept their
-terms. Read them with `ss_data_terms("faqsd")`; an interactive session asks
+Some provider datasets (for example ACAG) require you to accept their
+terms. Read them with `ss_data_terms("acag")`; an interactive session asks
 you, a script passes `accept_terms =`. Keep the data directory on a local
 disk: spacescans warns when it, the cache or a run directory is inside
 iCloud Drive, OneDrive, Dropbox or Box.

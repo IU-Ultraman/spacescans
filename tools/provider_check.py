@@ -5,9 +5,8 @@ Run weekly by .github/workflows/provider-check.yml; also by hand. Uses the packa
 manifest and the package's own provider listings and transport, so it checks the addresses that
 `spacescans data fetch` uses:
 
-* provider-scripted datasets (ACAG, EPA FAQSD, KNMI TEMIS): the remote files the package would
-  download are listed (ACAG's S3 listing makes requests; FAQSD and TEMIS are built from the
-  manifest). Where the layout declares how many files the catalog needs, a listing with fewer
+* provider-scripted datasets (ACAG, KNMI TEMIS): the remote files the package would download
+  are listed (ACAG's S3 listing makes requests; TEMIS's list is built from the manifest). Where the layout declares how many files the catalog needs, a listing with fewer
   fails. Then the first 64 bytes of a sample are read: every file when there are at most 30,
   otherwise one per target folder. A file passes when the server answers 200 or 206 and the
   bytes start with the dataset's signature (`download.magic`); an error page served with 200,
@@ -17,7 +16,8 @@ manifest and the package's own provider listings and transport, so it checks the
 * every dataset's source and terms page: a page that answers is fine; one that is gone (4xx)
   fails; one that now redirects to another site (the sign of a provider moving) and a server
   that is down or busy (5xx or no answer, twice) are warnings;
-* the project mirror: the package's mirror check of every mirrored artifact.
+* the project mirror: the package's mirror check of every mirrored artifact (EPA FAQSD's
+  yearly archives among them since 0.3.8).
 
 Requests to one site are at least a second apart, and a 5xx, a 429 or no answer is retried once
 after ten seconds.

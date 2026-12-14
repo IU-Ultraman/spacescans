@@ -1,3 +1,14 @@
+# spacescans (development version)
+
+## Changes
+
+* `ss_fetch("faqsd")` downloads EPA FAQSD Air Quality from the project
+  mirror: seven yearly archives for 2013-2019 (6.6 GB), resumable and
+  checked against their published checksums, instead of 14 files from EPA's
+  server, which is slow and cannot resume. The files and the linked values
+  are unchanged. No terms need accepting; `accept_terms = "epa-faqsd"` is
+  still accepted. FAQSD data already in place is used as it is.
+
 # spacescans 0.3.7
 
 ## Bug fixes

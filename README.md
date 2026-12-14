@@ -272,11 +272,12 @@ spacescans data adopt --data-dir /existing/web/pipeline-data  # receipts for dat
 - Files the project mirrors download from the project's OneDrive mirror (or `--mirror URL|DIR`,
   `$SPACESCANS_DATA_MIRROR`), resume after interruptions, are checked against their published
   sha256, and are recorded in `<data-dir>/.spacescans/receipts/`.
-- EPA FAQSD Air Quality, TEMIS UV Exposure and ACAG PM2.5 Composition download from their
-  providers once you accept the provider's terms in the call (`--accept-terms ID`; `status` and
-  `fetch --dry-run` print each ID with its terms). VIIRS Nighttime Lights needs a manual
-  download; `status` prints the instructions, license and attribution. Provider terms are never
-  accepted on your behalf.
+- TEMIS UV Exposure and ACAG PM2.5 Composition download from their providers once you accept
+  the provider's terms in the call (`--accept-terms ID`; `status` and `fetch --dry-run` print each
+  ID with its terms). EPA FAQSD Air Quality, in the public domain, comes from the project mirror
+  (EPA's own server streams at about 0.25 MB/s and cannot resume). VIIRS Nighttime Lights needs a
+  manual download; `status` prints the instructions, license and attribution. Provider terms are
+  never accepted on your behalf.
 - The same functions are available from Python: `spacescans.data.status()`, `fetch()`,
   `verify()`, `adopt()`, `terms()`, `import_files()`.
 
