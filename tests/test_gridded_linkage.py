@@ -32,7 +32,7 @@ from spacescans.models.config import (
 )
 
 
-def _make_demo_config(tmp_path: Path, output_grouping: str) -> DatasetConfig:
+def _make_demo_config(tmp_path: Path, output_grouping: str, years=(2017,)) -> DatasetConfig:
     # A minimal weights parquet so the source.file read returns something.
     weights_path = tmp_path / "weights.parquet"
     pd.DataFrame({
@@ -65,7 +65,7 @@ def _make_demo_config(tmp_path: Path, output_grouping: str) -> DatasetConfig:
             start_col="start_date",
             end_col="end_date",
         ),
-        time=TimeConfig(years=[2017], output_grouping=output_grouping),
+        time=TimeConfig(years=list(years), output_grouping=output_grouping),
         engine=EngineConfig(),
         output=OutputConfig(path=str(tmp_path / "out.parquet")),
         plugin="vnl",
@@ -149,3 +149,20 @@ def test_gridded_groups_by_patid_geoid_when_episode(tmp_path):
 def test_gridded_rejects_unknown_output_grouping(tmp_path):
     with pytest.raises(ValueError, match="unsupported output_grouping"):
         _run(tmp_path, output_grouping="foo")
+
+
+def test_gridded_asks_the_reader_for_the_years_the_cohort_overlaps(tmp_path):
+    """The template lists every catalog year; the cohort here lies in 2017."""
+    from spacescans.linkage import gridded_linkage as mod
+
+    cfg = _make_demo_config(tmp_path, output_grouping="patient", years=range(2013, 2022))
+    asked: list = []
+
+    class _Recording(_FakeReader):
+        def load_exposure(self, years=None):
+            asked.append(years)
+            return super().load_exposure(years=years)
+
+    with patch.object(mod, "get_reader", return_value=_Recording):
+        mod.run_gridded(cfg, engine=_make_engine_stub())
+    assert asked == [[2017]]

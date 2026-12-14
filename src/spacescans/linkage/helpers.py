@@ -41,6 +41,34 @@ def build_episode_periods(
     return pd.DataFrame(rows)
 
 
+def cohort_years(
+    patients: pd.DataFrame,
+    years: list[int] | None,
+    *,
+    start_col: str = "start",
+    end_col: str = "end",
+) -> list[int] | None:
+    """The configured years that at least one episode overlaps, in the configured order.
+
+    A template lists every year the catalog covers; a reader given this list
+    instead loads only what the cohort can use, so a run's cost follows the
+    cohort and not the catalog. Years no episode touches match nothing in the
+    date join that follows, so the linked values are the same.
+
+    ``years`` comes back unchanged when it is empty or ``None``, and when no
+    episode overlaps any of them: an empty list would mean "every file" to a
+    reader, and the step then behaves as it did with the configured years.
+    """
+    if not years:
+        return years
+    first = pd.to_datetime(patients[start_col], errors="coerce").dt.year
+    last = pd.to_datetime(patients[end_col], errors="coerce").dt.year
+    dated = first.notna() & last.notna()
+    first, last = first[dated].to_numpy(), last[dated].to_numpy()
+    needed = [y for y in years if ((first <= y) & (last >= y)).any()]
+    return needed or list(years)
+
+
 def prepare_episodes(
     patients: pd.DataFrame,
     *,

@@ -18,7 +18,12 @@ import pandas as pd
 
 from spacescans.io.readers import read_table
 from spacescans.io.writers import write_table
-from spacescans.linkage.helpers import load_patients, load_weights, resolve_output_grouping
+from spacescans.linkage.helpers import (
+    cohort_years,
+    load_patients,
+    load_weights,
+    resolve_output_grouping,
+)
 from spacescans.models.config import DatasetConfig
 from spacescans.models.protocols import AggregationEngine
 from spacescans.models.specs import DateRangeJoinSpec, JoinSpec, TemporalAggSpec, WeightedAggSpec
@@ -37,6 +42,9 @@ def run_acag_multi(config: DatasetConfig, engine: AggregationEngine) -> Path:
 
     acag_root = Path(config.exposure.file)  # e.g. data/ACAG/C4/xNorthAmerica
     years = config.time.years if config.time else list(range(2013, 2020))
+    # Of these, only the years an episode overlaps: the reader decodes every file of the
+    # years it is given, 16 folders of 26 files a year, and the rest match nothing below.
+    years = cohort_years(patients, years)
     # Same dispatch as gridded_linkage: "episode" keeps one row per
     # (PATID, geoid) so spacescans-web can join results back onto its
     # per-row episode_id; "patient" (the v1/CLI default) collapses to PATID.

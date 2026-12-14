@@ -23,7 +23,7 @@ from spacescans.models.config import (  # noqa: E402
 )
 
 
-def _config(tmp_path: Path, output_grouping: str | None) -> DatasetConfig:
+def _config(tmp_path: Path, output_grouping: str | None, years=(2017,)) -> DatasetConfig:
     weights = tmp_path / "weights.parquet"
     pd.DataFrame({"geoid": [10, 11, 20], "grid_id": [1, 2, 3], "weight": [1.0, 1.0, 1.0]}).to_parquet(weights, index=False)
     patients = tmp_path / "patients.parquet"
@@ -41,7 +41,7 @@ def _config(tmp_path: Path, output_grouping: str | None) -> DatasetConfig:
         source=SourceConfig(file=str(weights)),
         buffer=BufferConfig(patient_file=str(patients), buffer_m=270),
         exposure=ExposureConfig(file=str(root), value_cols=["value"], start_col="start_date", end_col="end_date"),
-        time=None if output_grouping is None else TimeConfig(years=[2017], output_grouping=output_grouping),
+        time=None if output_grouping is None else TimeConfig(years=list(years), output_grouping=output_grouping),
         engine=EngineConfig(), output=OutputConfig(path=str(tmp_path / "out.parquet")),
     )
 
@@ -101,3 +101,18 @@ def test_empty_result_keeps_group_keys(tmp_path: Path) -> None:
     with patch.object(acag_linkage, "ACAGExposureSource", _Empty):
         out = acag_linkage.run_acag_multi(_config(tmp_path, "episode"), _engine([]))
     assert list(pd.read_parquet(out).columns) == ["PATID", "geoid"]
+
+
+def test_each_species_is_read_for_the_years_the_cohort_overlaps(tmp_path: Path) -> None:
+    """The template lists every catalog year; the cohort here lies in 2017."""
+    from spacescans.linkage import acag_linkage
+    asked: list = []
+
+    class _Recording(_FakeReader):
+        def load_exposure(self, years=None):
+            asked.append(years)
+            return super().load_exposure(years=years)
+
+    with patch.object(acag_linkage, "ACAGExposureSource", _Recording):
+        acag_linkage.run_acag_multi(_config(tmp_path, "patient", years=range(2013, 2024)), _engine([]))
+    assert asked == [[2017], [2017]]          # PM25 and PM25_bm, the two folders present

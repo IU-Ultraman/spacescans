@@ -9,6 +9,7 @@ from spacescans.io.readers import read_table
 from spacescans.io.writers import write_table
 from spacescans.linkage.helpers import (
     apply_transforms,
+    cohort_years,
     load_patients,
     load_weights,
     prepare_episodes,
@@ -36,7 +37,9 @@ def run_gridded(config: DatasetConfig, engine: AggregationEngine) -> Path:
     if config.plugin:
         reader_cls = get_reader(config.plugin)
         reader = reader_cls(config)
-        exposure = reader.load_exposure(years=config.time.years if config.time else None)
+        # of the configured years, only those an episode overlaps: the rest match nothing below
+        years = cohort_years(patients, config.time.years) if config.time else None
+        exposure = reader.load_exposure(years=years)
     else:
         exposure = read_table(config.exposure.file, key=config.exposure.key)
     exposure = apply_transforms(exposure, config.transforms, target="exposure")
