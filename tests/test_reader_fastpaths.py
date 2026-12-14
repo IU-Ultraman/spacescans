@@ -273,3 +273,16 @@ def test_temis_added_years_outside_the_linked_ones_are_left_alone(fake_temis, tm
     _ensure_converted(fake_temis, conv, years=[2013, 2021])
     assert (conv / "uvief_2021.parquet").exists()
     assert not (conv / "uvief_2026.parquet").exists()
+
+
+def test_temis_archive_with_an_unreadable_manifest_is_left_alone(fake_temis, tmp_path):
+    """No bounding box to convert for: nothing is written, and reads fall back to HDF4."""
+    from spacescans.plugins.readers.temis import _ensure_converted
+
+    conv = tmp_path / "converted"
+    _ensure_converted(fake_temis, conv)
+    (conv / "manifest.json").write_text("{ not json")
+    _add_temis_year(fake_temis, 2021)
+    _ensure_converted(fake_temis, conv)
+    assert not (conv / "uvief_2021.parquet").exists()
+    assert (conv / "manifest.json").read_text() == "{ not json"

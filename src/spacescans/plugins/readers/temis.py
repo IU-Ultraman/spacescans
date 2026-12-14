@@ -141,7 +141,7 @@ def _ensure_converted(uv_root: Path, conv_dir: Path, years=None) -> None:
         try:
             import json
             bbox = tuple(json.loads(manifest_path.read_text())["bbox"])
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError):
             return        # an archive we cannot read is left alone; reads fall back to HDF4
     elif not any((uv_root / f).is_dir() for f in _ALL_FEATURES):
         return
