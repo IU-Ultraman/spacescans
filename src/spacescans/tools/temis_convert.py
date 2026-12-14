@@ -52,7 +52,15 @@ def bbox_cell_ids(bbox: tuple[float, float, float, float]) -> np.ndarray:
 
 def convert(raw_dir: Path, out_dir: Path,
             bbox: tuple[float, float, float, float] = CONUS_BBOX,
-            features: tuple[str, ...] = _ALL_FEATURES) -> None:
+            features: tuple[str, ...] = _ALL_FEATURES,
+            years=None) -> None:
+    """Write ``<feature>_<year>.parquet`` for every year of daily files not yet converted.
+
+    ``years`` limits the conversion to those years. Run again over an archive
+    it made (after years were added to ``raw_dir``), it converts the missing
+    years and keeps the manifest's record of the files already there; the
+    bounding box must then be the archive's.
+    """
     from spacescans.plugins.readers.temis import (
         _list_hdf_files,
         _parse_date,
@@ -63,6 +71,13 @@ def convert(raw_dir: Path, out_dir: Path,
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     written: dict[str, int] = {}
+    wanted = set(years) if years else None
+    previous: dict = {}
+    if (out_dir / MANIFEST).exists():
+        try:
+            previous = json.loads((out_dir / MANIFEST).read_text())
+        except ValueError:
+            previous = {}
 
     for feat in features:
         feat_dir = raw_dir / feat
@@ -76,6 +91,8 @@ def convert(raw_dir: Path, out_dir: Path,
             by_year.setdefault(d.year, []).append(fp)
 
         for year, fps in sorted(by_year.items()):
+            if wanted is not None and year not in wanted:
+                continue
             out_path = out_dir / f"{feat}_{year}.parquet"
             if out_path.exists():
                 print(f"[convert] skip existing {out_path.name}", flush=True)
@@ -102,13 +119,17 @@ def convert(raw_dir: Path, out_dir: Path,
                   f"{len(df):,} rows ({(time.time()-t0)/60:.1f}m elapsed)",
                   flush=True)
 
+    now = pd.Timestamp.now("UTC").isoformat()
+    kept = previous.get("files") if isinstance(previous.get("files"), dict) else {}
     manifest = {
         "grid": {"width": GRID_W, "height": GRID_H, "res_deg": RES,
                  "origin": [LON0, LAT0], "indexing": "0-based C-order"},
         "bbox": list(bbox),
         "cell_count": int(idx.size),
-        "files": written,
-        "created_at": pd.Timestamp.now("UTC").isoformat(),
+        # the files of earlier runs stay on record: a run that adds years lists them too
+        "files": dict(sorted({**kept, **written}.items())),
+        "created_at": previous.get("created_at") or now,
+        "updated_at": now,
         # TEMIS terms: use requires credits and informing the team; there is
         # no explicit redistribution grant — regenerate locally, don't ship.
         "credit": "Data © KNMI/ESA — TEMIS UV (https://www.temis.nl/); "

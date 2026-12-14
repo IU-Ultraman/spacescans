@@ -93,24 +93,68 @@ def _read_hdf4_band0(hdf_path: str) -> np.ndarray:
     return data
 
 
-def _ensure_converted(uv_root: Path, conv_dir: Path) -> None:
-    """Auto-convert the HDF4 archive to parquet on first use (one-time, ~2 min
-    for the full 4-feature × 7-year archive).
+def _unconverted_years(uv_root: Path, conv_dir: Path, years=None) -> list[int]:
+    """Years with daily files under ``<feature>/<year>/`` and no converted parquet.
 
-    Runs only when no manifest exists yet and raw feature dirs are present.
+    ``years`` limits the answer to those years (the linked ones, whose raw files a run
+    has checked to be complete); ``None`` takes every year folder found.
+    """
+    wanted = set(years) if years else None
+    todo: set[int] = set()
+    for feat in _ALL_FEATURES:
+        feat_dir = uv_root / feat
+        if not feat_dir.is_dir():
+            continue
+        for year_dir in feat_dir.iterdir():
+            if not (year_dir.is_dir() and year_dir.name.isdigit()):
+                continue
+            year = int(year_dir.name)
+            if wanted is not None and year not in wanted:
+                continue
+            if (conv_dir / f"{feat}_{year}.parquet").exists():
+                continue
+            if any(year_dir.glob("*.hdf")):
+                todo.add(year)
+    return sorted(todo)
+
+
+def _ensure_converted(uv_root: Path, conv_dir: Path, years=None) -> None:
+    """Auto-convert the HDF4 archive to parquet: on first use (~2 min for 4
+    features × 7 years), and again for years added to raw/ since.
+
+    With no manifest yet, converts what the raw feature dirs hold. With a
+    converted archive in place, converts the years that have daily files and
+    no parquet (of ``years`` when given: the linked years), for the bounding
+    box the archive was made with; otherwise a catalog update that adds years
+    would leave every run touching them on the slow HDF4 path.
     Conversion is idempotent (existing parquet files are skipped; writes go
     through tmp+rename), so a concurrent second run at worst duplicates some
     work. Failure is non-fatal — the caller falls back to the HDF4 path.
     """
-    if (conv_dir / "manifest.json").exists():
-        return
-    if not any((uv_root / f).is_dir() for f in _ALL_FEATURES):
+    manifest_path = conv_dir / "manifest.json"
+    bbox = None
+    todo = None
+    if manifest_path.exists():
+        todo = _unconverted_years(uv_root, conv_dir, years)
+        if not todo:
+            return
+        try:
+            import json
+            bbox = tuple(json.loads(manifest_path.read_text())["bbox"])
+        except Exception:
+            return        # an archive we cannot read is left alone; reads fall back to HDF4
+    elif not any((uv_root / f).is_dir() for f in _ALL_FEATURES):
         return
     try:
         from spacescans.tools.temis_convert import convert
-        print("[temis] no converted archive found — one-time HDF4 → parquet "
-              "conversion (subsequent runs read parquet in seconds)", flush=True)
-        convert(uv_root, conv_dir)
+        if todo is None:
+            print("[temis] no converted archive found — one-time HDF4 → parquet "
+                  "conversion (subsequent runs read parquet in seconds)", flush=True)
+            convert(uv_root, conv_dir)
+        else:
+            print(f"[temis] converting the years added since the archive was made: "
+                  f"{', '.join(str(y) for y in todo)}", flush=True)
+            convert(uv_root, conv_dir, bbox, years=todo)
     except Exception as exc:  # pragma: no cover - defensive
         print(f"[temis] auto-conversion failed ({exc}); "
               "falling back to HDF4 reads", flush=True)
@@ -237,10 +281,13 @@ class TemisExposureSource:
 
         # Converted-parquet fast path (spacescans.tools.temis_convert output,
         # by convention a `converted/` sibling of the raw/ dir). Converted
-        # automatically on first use; the manual CLI remains for
-        # pre-provisioning.
+        # automatically on first use, and again for linked years added to
+        # raw/ since (time.years: all of the configuration's, not only the
+        # cohort's, so one conversion serves later runs); the manual CLI
+        # remains for pre-provisioning.
         conv_dir = uv_root.parent / "converted"
-        _ensure_converted(uv_root, conv_dir)
+        _ensure_converted(uv_root, conv_dir,
+                          years=getattr(getattr(self.config, "time", None), "years", None))
 
         per_feature: dict[str, pd.DataFrame] = {}
         for feat in features:

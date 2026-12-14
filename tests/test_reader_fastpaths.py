@@ -205,3 +205,71 @@ def test_temis_fastpath_refuses_missing_year(fake_temis, tmp_path):
     start = pd.Timestamp("2013-01-01").date()
     end = pd.Timestamp("2014-06-30").date()  # 2014 not converted
     assert _load_converted_feature(out, "uvief", keep_ids, start, end) is None
+
+
+# ---------------------------------------------------------------------------
+# TEMIS: years added to the raw archive after the first conversion
+# ---------------------------------------------------------------------------
+
+
+def _add_temis_year(raw, year, feats=("uvief", "uvddc")):
+    for feat in feats:
+        d = raw / feat / str(year)
+        d.mkdir(parents=True)
+        for ymd in (f"{year}0101", f"{year}0102"):
+            (d / f"{feat}{ymd}.hdf").touch()
+
+
+def test_temis_converts_a_year_added_after_the_first_conversion(fake_temis, tmp_path):
+    """A catalog update adds years to raw/. With a converted archive already in place the
+    reader converted nothing more, and every run touching the new years read daily HDF4."""
+    import json
+
+    from spacescans.plugins.readers.temis import _ensure_converted, _load_converted_feature
+    from spacescans.tools.temis_convert import CONUS_BBOX, bbox_cell_ids
+
+    conv = tmp_path / "converted"
+    _ensure_converted(fake_temis, conv)                      # the 2013 archive
+    _add_temis_year(fake_temis, 2021)
+    _ensure_converted(fake_temis, conv)
+
+    assert (conv / "uvief_2021.parquet").exists() and (conv / "uvddc_2021.parquet").exists()
+    files = json.loads((conv / "manifest.json").read_text())["files"]
+    assert {"uvief_2013.parquet", "uvddc_2013.parquet",
+            "uvief_2021.parquet", "uvddc_2021.parquet"} <= set(files)
+    keep_ids = bbox_cell_ids(CONUS_BBOX)[:5]
+    got = _load_converted_feature(conv, "uvief", keep_ids, pd.Timestamp("2021-01-01").date(),
+                                  pd.Timestamp("2021-01-02").date())
+    assert got is not None and len(got) == 10                # 5 cells x 2 days
+
+
+def test_temis_added_years_keep_the_archives_bounding_box(fake_temis, tmp_path):
+    """A site that converted its own region gets the added years for that region."""
+    import json
+
+    from spacescans.plugins.readers.temis import _ensure_converted
+    from spacescans.tools.temis_convert import convert
+
+    conv = tmp_path / "converted"
+    box = (-90.0, 38.0, -84.0, 42.0)
+    convert(fake_temis, conv, box)
+    _add_temis_year(fake_temis, 2021)
+    _ensure_converted(fake_temis, conv)
+
+    assert json.loads((conv / "manifest.json").read_text())["bbox"] == list(box)
+    assert len(pd.read_parquet(conv / "uvief_2021.parquet")) == len(pd.read_parquet(conv / "uvief_2013.parquet"))
+
+
+def test_temis_added_years_outside_the_linked_ones_are_left_alone(fake_temis, tmp_path):
+    """Only the linked years are converted on the way: a run has checked those to be
+    complete, while a folder of some other year may be half downloaded, and a parquet
+    written from part of a year would hide the days that arrive later."""
+    from spacescans.plugins.readers.temis import _ensure_converted
+
+    conv = tmp_path / "converted"
+    _ensure_converted(fake_temis, conv)
+    _add_temis_year(fake_temis, 2021)
+    _add_temis_year(fake_temis, 2026)
+    _ensure_converted(fake_temis, conv, years=[2013, 2021])
+    assert (conv / "uvief_2021.parquet").exists()
+    assert not (conv / "uvief_2026.parquet").exists()
