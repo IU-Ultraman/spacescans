@@ -633,6 +633,6 @@ def test_real_manifest_provider_files_are_what_the_readers_expect():
     man = load_manifest()
     assert man.datasets["faqsd"].download is None
     temis = list(remote_files(man, man.datasets["temis_uv_raw"], transport=Transport()))
-    assert len(temis) == 4 * 2555 == 10220                # 7 years incl. 2016-02-29, minus that gap
+    assert len(temis) == 4 * 4747 == 18988        # 2013-2025 with three leap days, minus the 2016-02-29 gap
     assert temis[0].url == "https://d1qb6yzwaaq4he.cloudfront.net/uvradiation/v2.0/2013/01/uvddc20130101.hdf"
     assert temis[0].target == "TEMIS/C4/raw/uvddc/2013/uvddc20130101.hdf"

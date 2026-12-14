@@ -1,3 +1,25 @@
+# spacescans (development version)
+
+## Changes
+
+* The catalog links later years of five sources: EPA FAQSD Air Quality
+  2013-2022, ACAG PM2.5 Composition 2013-2023, TEMIS UV Exposure 2013-2025,
+  VIIRS Nighttime Lights 2013-2021 and the Neighborhood Deprivation Index
+  2012-2022 (each was linked for 2013-2019; the index's catalog entry already
+  said 2012-2022, but an episode outside 2013-2019 came back empty). The
+  linked values of 2013-2019 are unchanged. `ss_catalog()` and `ss_coverage()`
+  report the new years.
+
+* After upgrading, a data directory with the 2013-2019 files is incomplete for
+  FAQSD, ACAG, TEMIS and VIIRS, and `ss_link()` stops with "data not ready"
+  for those sources until the later years are there:
+  `ss_fetch(c("faqsd", "acag", "temis"), accept_terms = c("acag-v5na05",
+  "knmi-temis"))` adds what is missing and keeps the files in place, and
+  `ss_data_status("vnl")` prints the two VIIRS files to download by hand.
+
+* A run reads only the years the cohort's episodes overlap, so the added years
+  do not slow a study that ends before them.
+
 # spacescans 0.3.8
 
 ## Changes

@@ -75,8 +75,10 @@ def test_rendered_yaml_matches_the_web(planned_record, web_parity, helpers):
     for combo, hashes in planned_record["renders"].items():
         got = {}
         for step in steps:
+            # the golden file is web 0.2.7: its years for the templates extended since (0.3.9)
             text = helpers.normalised_render(step, task_name=web_parity["task_name"],
-                                             combo=combo, root=helpers.render_root)
+                                             combo=combo, root=helpers.render_root,
+                                             snapshot_years=True)
             if _is_f1_custom_grid_name(step.name):  # R1-F1: hash the pre-flag text (see note)
                 text = _f1_strip_flag(text)
             got[step.name] = helpers.sha256_text(text)

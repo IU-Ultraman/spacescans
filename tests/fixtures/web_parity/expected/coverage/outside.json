@@ -124,14 +124,14 @@
       "vnl": {
         "coverage_years": [
           2013,
-          2019
+          2021
         ],
-        "patients_in_time_window": 43,
+        "patients_in_time_window": 47,
         "patients_in_region": 29,
         "patients_covered": 22,
         "coverage_pct": 37.29,
         "warnings": [
-          "27% of patients have episodes entirely outside 2013-2019",
+          "20% of patients have episodes entirely outside 2013-2021",
           "51% of patients fall outside the CONUS coverage region"
         ],
         "boundary": "Point",
@@ -141,14 +141,14 @@
       "temis": {
         "coverage_years": [
           2013,
-          2019
+          2025
         ],
-        "patients_in_time_window": 43,
+        "patients_in_time_window": 49,
         "patients_in_region": 29,
-        "patients_covered": 22,
-        "coverage_pct": 37.29,
+        "patients_covered": 23,
+        "coverage_pct": 38.98,
         "warnings": [
-          "27% of patients have episodes entirely outside 2013-2019",
+          "17% of patients have episodes entirely outside 2013-2025",
           "51% of patients fall outside the CONUS coverage region"
         ],
         "boundary": "Point",
@@ -175,14 +175,14 @@
       "acag": {
         "coverage_years": [
           2013,
-          2019
+          2023
         ],
-        "patients_in_time_window": 43,
+        "patients_in_time_window": 49,
         "patients_in_region": 29,
-        "patients_covered": 22,
-        "coverage_pct": 37.29,
+        "patients_covered": 23,
+        "coverage_pct": 38.98,
         "warnings": [
-          "27% of patients have episodes entirely outside 2013-2019",
+          "17% of patients have episodes entirely outside 2013-2023",
           "51% of patients fall outside the CONUS coverage region"
         ],
         "boundary": "Point",
@@ -192,14 +192,14 @@
       "faqsd": {
         "coverage_years": [
           2013,
-          2019
+          2022
         ],
-        "patients_in_time_window": 43,
+        "patients_in_time_window": 49,
         "patients_in_region": 29,
-        "patients_covered": 22,
-        "coverage_pct": 37.29,
+        "patients_covered": 23,
+        "coverage_pct": 38.98,
         "warnings": [
-          "27% of patients have episodes entirely outside 2013-2019",
+          "17% of patients have episodes entirely outside 2013-2022",
           "51% of patients fall outside the CONUS coverage region"
         ],
         "boundary": "Tract",

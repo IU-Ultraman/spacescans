@@ -38,7 +38,7 @@ def test_requirements_follow_the_manifest():
     assert tiger.needs["tiger_roads_raw"].acquire == "provider-manual"
     faqsd = req["faqsd"]                                   # on the mirror since 0.3.8
     assert faqsd.provider == [] and faqsd.terms == []
-    assert faqsd.artifacts == ["tract_boundaries_v1.tar.gz"] + [f"faqsd_{y}_v1.tar.gz" for y in range(2013, 2020)]
+    assert faqsd.artifacts == ["tract_boundaries_v1.tar.gz"] + [f"faqsd_{y}_v1.tar.gz" for y in range(2013, 2023)]
     assert faqsd.needs["faqsd"].acquire == "mirror" and faqsd.needs["faqsd"].terms == "epa-faqsd"
     temis = req["temis"]
     assert temis.default == ["temis_template", "temis_uv_raw"]

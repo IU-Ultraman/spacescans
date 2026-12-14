@@ -18,7 +18,7 @@ exposure:                            # C4: {year}_ozone_daily_8hour_maximum.txt 
     - pm25
 
 time:
-  years: [2013, 2014, 2015, 2016, 2017, 2018, 2019]
+  years: [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022]
   temporal_resolution: daily
   temporal_mode: yearly
   output_grouping: patient            # v1/CLI default; the web runner injects 'episode'

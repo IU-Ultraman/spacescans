@@ -269,7 +269,7 @@
   }
  },
  "files": {
-  "variable_metadata.json": "6e79faeddfb2f1155950f83f6c392babf25e75c766e16a3d84aec40e64c286d0",
+  "variable_metadata.json": "df6469f6f81d986d4808d89f1f067e52b575ad787620646c17078016e1f58a96",
   "variable_metadata.schema.json": "77b63ae2749138f868c5d0d94e3e2ae5e8503de058902dec8a3ef53792bca132",
   "feature_dictionary.json": "77a74d7abb959bef5124374334650e307c07a147da67a5c772a2a6796ab85178"
  },
@@ -448,7 +448,7 @@
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2021
      ],
      "coverage_region": "CONUS",
      "experiment": "vnl",
@@ -467,7 +467,7 @@
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2025
      ],
      "coverage_region": "CONUS",
      "experiment": "temis",
@@ -507,11 +507,11 @@
     "acag": {
      "spatial_method": "grid",
      "label": "ACAG PM2.5 Composition",
-     "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2019). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
+     "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2023). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2023
      ],
      "coverage_region": "CONUS",
      "experiment": "acag",
@@ -549,11 +549,11 @@
     "faqsd": {
      "spatial_method": "areal",
      "label": "EPA FAQSD Air Quality",
-     "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2019).",
+     "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2022).",
      "boundary": "Tract",
      "coverage_years": [
       2013,
-      2019
+      2022
      ],
      "coverage_region": "CONUS",
      "experiment": "faqsd",
@@ -724,7 +724,7 @@
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2021
      ],
      "coverage_region": "CONUS",
      "experiment": "vnl",
@@ -743,7 +743,7 @@
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2025
      ],
      "coverage_region": "CONUS",
      "experiment": "temis",
@@ -783,11 +783,11 @@
     "acag": {
      "spatial_method": "grid",
      "label": "ACAG PM2.5 Composition",
-     "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2019). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
+     "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2023). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
      "boundary": "Point",
      "coverage_years": [
       2013,
-      2019
+      2023
      ],
      "coverage_region": "CONUS",
      "experiment": "acag",
@@ -825,11 +825,11 @@
     "faqsd": {
      "spatial_method": "areal",
      "label": "EPA FAQSD Air Quality",
-     "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2019).",
+     "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2022).",
      "boundary": "Tract",
      "coverage_years": [
       2013,
-      2019
+      2022
      ],
      "coverage_region": "CONUS",
      "experiment": "faqsd",

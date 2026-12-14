@@ -142,7 +142,7 @@
       "boundary": "Point",
       "coverage_years": [
         2013,
-        2019
+        2021
       ],
       "coverage_region": "CONUS",
       "experiment": "vnl",
@@ -161,7 +161,7 @@
       "boundary": "Point",
       "coverage_years": [
         2013,
-        2019
+        2025
       ],
       "coverage_region": "CONUS",
       "experiment": "temis",
@@ -201,11 +201,11 @@
     "acag": {
       "spatial_method": "grid",
       "label": "ACAG PM2.5 Composition",
-      "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2019). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
+      "description": "Per-location mean PM2.5 mass and seven components (black carbon, dust, ammonium, nitrate, organic mass, sulfate, sea salt) from ACAG V5.NA.05 biweekly 0.01-degree surfaces (gridded linkage, 2013-2023). Each species also carries its biomass-burning share (_bm) and the derived non-biomass remainder (_nbm).",
       "boundary": "Point",
       "coverage_years": [
         2013,
-        2019
+        2023
       ],
       "coverage_region": "CONUS",
       "experiment": "acag",
@@ -243,11 +243,11 @@
     "faqsd": {
       "spatial_method": "areal",
       "label": "EPA FAQSD Air Quality",
-      "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2019).",
+      "description": "Per-tract daily ozone (8-hour maximum, ppb) and PM2.5 (24-hour average, ug/m3) from EPA's Fused Air Quality Surface Using Downscaling, area-weighted over the buffer around the location and averaged across each episode's days (2013-2022).",
       "boundary": "Tract",
       "coverage_years": [
         2013,
-        2019
+        2022
       ],
       "coverage_region": "CONUS",
       "experiment": "faqsd",

@@ -30,7 +30,7 @@ def test_exactly_the_25_used_templates_are_packaged():
     assert catalog.templates() == sorted(USED)
 
 
-def test_template_hashes_equal_the_web_configs(web_parity):
+def test_template_hashes_equal_the_web_configs(web_parity, helpers):
     web = web_parity["templates"]
     assert set(web) == USED | UNUSED          # the web snapshot had all 28
     # R1-F1 deliberate difference: custom_grid.yaml gained buffer.grid_weights_nodata_free (the
@@ -40,8 +40,18 @@ def test_template_hashes_equal_the_web_configs(web_parity):
     f1 = recipes.CUSTOM_GRID_TEMPLATE
     pkg = catalog.template_hashes()
     assert pkg[f1] != web[f1], "custom_grid.yaml should differ from web 0.2.7 (R1-F1)"
-    assert {r: h for r, h in pkg.items() if r != f1} == \
-        {rel: web[rel] for rel in USED if rel != f1}
+    # Deliberate difference since 0.3.9: five templates link more years than the snapshot.
+    # With 2013-2019 put back on the years line each one is the snapshot's file again.
+    extended = helpers.EXTENDED_YEARS
+    snapshot_line = "  years: [" + ", ".join(str(y) for y in helpers.SNAPSHOT_YEARS) + "]\n"
+    for rel, (first, last) in extended.items():
+        line = "  years: [" + ", ".join(str(y) for y in range(first, last + 1)) + "]\n"
+        text = catalog.template_text(rel)
+        assert text.count(line) == 1 and pkg[rel] != web[rel], rel
+        restored = text.replace(line, snapshot_line).encode("utf-8")
+        assert hashlib.sha256(restored).hexdigest() == web[rel], rel
+    same = USED - {f1} - set(extended)
+    assert {r: h for r, h in pkg.items() if r in same} == {rel: web[rel] for rel in same}
 
 
 def test_every_template_is_used_by_a_recipe():
@@ -98,3 +108,26 @@ def test_templates_byte_identical_to_live_web_checkout(web_repo: Path):
         from importlib import resources
         mine = resources.files("spacescans.catalog").joinpath(ours).read_bytes()
         assert hashlib.sha256(mine).digest() == hashlib.sha256(web_file.read_bytes()).digest(), name
+
+
+def test_each_template_links_the_years_its_catalog_entry_states():
+    """A variable's ``coverage_years`` are the years its C4 templates link.
+
+    They once drifted apart: the Neighborhood Deprivation Index said 2012-2022 while its
+    template linked 2013-2019, so the coverage estimate counted episodes of 2012 and
+    2020-2022 that a run then returned empty.
+    """
+    variables = catalog.payload()["variables"]
+    checked = set()
+    for rec in recipes.all_recipes().values():
+        for key, step_names in rec.needs.items():
+            first, last = variables[key]["coverage_years"]
+            for name in step_names:
+                step = rec.steps[name]
+                years = (catalog.template(step.template).get("time") or {}).get("years")
+                if step.is_c3 or years is None:
+                    continue
+                assert years == list(range(first, last + 1)), (key, step.template, years)
+                checked.add(key)
+    time_varying = {k for k, v in variables.items() if v.get("temporal") != "static"}
+    assert time_varying <= checked, sorted(time_varying - checked)

@@ -4,6 +4,53 @@ The Python package (`spacescans` on PyPI) and the R package in `r/` share versio
 release tags. R-specific changes are listed in more detail in `r/NEWS.md`. Versions before 0.3.0
 have no changelog; see the git tags `v0.2.0` to `v0.2.7`.
 
+## 0.3.9 (unreleased)
+
+### Changed
+
+- The catalog links later years of five sources. Each was linked for 2013–2019; the years now
+  end where the provider's product, or the data in hand, ends:
+
+  | Source | Years linked | What a data directory needs |
+  | --- | --- | --- |
+  | EPA FAQSD Air Quality | 2013–2022 | three more yearly archives from the project mirror (2.8 GB, 10.3 GB unpacked) |
+  | ACAG PM2.5 Composition | 2013–2023, the last year of V5.NA.05 | 1,664 more files from ACAG's archive (16.8 GB) |
+  | TEMIS UV Exposure | 2013–2025 | 8,768 more daily files from KNMI (27.7 GB) |
+  | VIIRS Nighttime Lights | 2013–2021, the last year of VNL v2.1 | the 2020 and 2021 files, downloaded by hand (11.6 GB each) |
+  | Neighborhood Deprivation Index | 2012–2022 | nothing: the index file already held these years |
+
+  The linked values of 2013–2019 are unchanged. FAQSD's 2020–2022 are EPA's files on 2010 census
+  tracts (`*_2010_census`; its default files for those years are on 2020 tracts), kept on the
+  mirror under the names of the earlier years, so every FAQSD year is linked on the same tracts.
+  The Neighborhood Deprivation Index was linked for 2013–2019 although its catalog entry said
+  2012–2022 and its file held every year: an episode in 2012 or 2020–2022 came back empty. The
+  products that continue these series in another version (ACAG V6.NA.01, VNL v2.2) are not
+  linked: they change the values of the earlier years as well.
+
+  **After upgrading**, a data directory with the 2013–2019 files is incomplete for FAQSD, ACAG,
+  TEMIS and VIIRS, and `link()` refuses those sources ("data not ready") until the later years
+  are there. `spacescans data fetch faqsd acag temis --accept-terms acag-v5na05 --accept-terms
+  knmi-temis` adds what is missing and keeps the files in place; the two VIIRS files are a manual
+  download, as before (`spacescans data status vnl` prints the steps). A FAQSD folder filled by
+  hand from EPA, without the mirror's receipts, fetches all ten archives (9.3 GB), since the
+  layout is checked per dataset; placing the 2020–2022 files by hand avoids that.
+
+- A linkage step reads only the years that the cohort's episodes overlap. The templates list
+  every year of the catalog, and the VIIRS, ACAG and FAQSD steps loaded all of them, whatever the
+  cohort's dates; adding years to the catalog would have slowed every run. A year no episode
+  touches matches nothing in the date join, so the linked values are the same. (TEMIS already
+  read by the cohort's date range.)
+
+- The FAQSD reader finds the yearly files of the linked years in the folder (`time.years` of the
+  configuration; every year on disk when the configuration names none). It held a list of the
+  2013–2019 file names, so a later year's files were never opened.
+
+- TEMIS: years added to the raw archive after the first conversion to parquet are converted by
+  the next run, for the bounding box the archive was made with (the linked years only). Until
+  now a converted archive was never extended, and a run touching a newer year fell back to
+  reading the daily HDF4 files. `temis_convert` run again over an archive keeps the manifest's
+  record of the files converted earlier.
+
 ## 0.3.8 (2026-12-14)
 
 ### Added

@@ -27,6 +27,18 @@ FIXTURE = REPO / "tests" / "fixtures" / "catalog" / "web_parity.json"
 PROBE = HERE / "web_probe.py"
 RUN_TOKEN = "{RUN}"
 
+# Deliberate difference since 0.3.9: these templates link more years than the web 0.2.7
+# snapshot in the golden file, where each has 2013-2019 (template -> first and last year
+# now). ``time.years`` is the only line that changed; the tests hold them to that.
+EXTENDED_YEARS = {
+    "c4/acag_demo.yaml": (2013, 2023),
+    "c4/bg_ndi_demo.yaml": (2012, 2022),
+    "c4/temis_demo.yaml": (2013, 2025),
+    "c4/tract_faqsd_demo.yaml": (2013, 2022),
+    "c4/vnl_demo.yaml": (2013, 2021),
+}
+SNAPSHOT_YEARS = list(range(2013, 2020))
+
 
 @pytest.fixture(scope="session")
 def web_parity() -> dict:
@@ -84,16 +96,22 @@ def _set(cfg: dict, dotted: str, value, *, create: bool) -> None:
 
 
 def render_reference(step, *, run_dir: Path, buffer_m, raster_res_m, name_suffix: str,
-                     output_level: str = "episode") -> str:
+                     output_level: str = "episode", snapshot_years: bool = False) -> str:
     """Follow the render contract in spacescans.catalog.recipes, return the YAML text.
 
     ``output_level="episode"`` (the default here) is the web 0.2.7 YAML.
+    ``snapshot_years`` puts 2013-2019 back into a template of ``EXTENDED_YEARS``, for a
+    comparison with the golden file's web 0.2.7 render.
     """
     import yaml
 
     from spacescans.catalog import template
 
     cfg = template(step.template)
+    if snapshot_years and step.template in EXTENDED_YEARS:
+        first, last = EXTENDED_YEARS[step.template]
+        assert cfg["time"]["years"] == list(range(first, last + 1)), step.template
+        cfg["time"]["years"] = list(SNAPSHOT_YEARS)
     cfg["name"] = f"{cfg['name']}{name_suffix}"
     cfg["buffer"]["patient_file"] = str(run_dir / "input.parquet")
     cfg["buffer"]["buffer_m"] = buffer_m
@@ -114,11 +132,12 @@ def render_reference(step, *, run_dir: Path, buffer_m, raster_res_m, name_suffix
     return yaml.safe_dump(cfg, sort_keys=False)
 
 
-def normalised_render(step, *, task_name: str, combo: str, root: Path) -> str:
+def normalised_render(step, *, task_name: str, combo: str, root: Path,
+                      snapshot_years: bool = False) -> str:
     buf, res = (int(x) for x in combo.split("/"))
     run_dir = root / task_name
     text = render_reference(step, run_dir=run_dir, buffer_m=buf, raster_res_m=res,
-                            name_suffix=f"_task_{task_name[-8:]}")
+                            name_suffix=f"_task_{task_name[-8:]}", snapshot_years=snapshot_years)
     return text.replace(str(run_dir), RUN_TOKEN)
 
 
@@ -149,6 +168,8 @@ class Helpers:
     scenario_overlay = staticmethod(scenario_overlay)
     scenario_id = staticmethod(scenario_id)
     RUN_TOKEN = RUN_TOKEN
+    EXTENDED_YEARS = EXTENDED_YEARS
+    SNAPSHOT_YEARS = SNAPSHOT_YEARS
     # Only a path prefix (nothing is written there): absolute and YAML-plain.
     render_root = Path("/ss-catalog-test/runs")
 

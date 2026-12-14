@@ -281,22 +281,22 @@ spacescans data adopt --data-dir /existing/web/pipeline-data  # receipts for dat
 - The same functions are available from Python: `spacescans.data.status()`, `fetch()`,
   `verify()`, `adopt()`, `terms()`, `import_files()`.
 
-The catalog (every source covers the conterminous United States; the time-varying sources cover
-2013–2019, the Neighborhood Deprivation Index 2012–2022):
+The catalog (every source covers the conterminous United States; the years are those a run
+links, or the data year of a time-invariant source):
 
-| Key | Source | Spatial data | Time step | Extras |
-| --- | --- | --- | --- | --- |
-| `walkability` | EPA Walkability Index | polygon (block group) | time-invariant | `geo`, `rda` |
-| `cbp_zcta5` | Community Organization Density | polygon (ZCTA, county fallback) | yearly | `geo`, `rda` |
-| `fara_tract` | FARA Food Access | polygon (census tract) | yearly | `geo`, `rda` |
-| `ndi` | Neighborhood Deprivation Index | polygon (block group, 2010 and 2020) | yearly | `geo`, `rda` |
-| `faqsd` | EPA FAQSD Air Quality | polygon (census tract) | daily | `geo` |
-| `noise` | NPS Soundscape Noise | raster (270 m) | time-invariant | `geo` |
-| `vnl` | VIIRS Nighttime Lights | raster (15″) | yearly | `geo` |
-| `acag` | ACAG PM2.5 Composition | raster (0.01°) | biweekly | `geo`, `nc` |
-| `temis` | TEMIS UV Exposure | raster (0.25°) | daily | `geo`, `hdf4` |
-| `nhd_bluespace` | NHD Bluespace | line (distance to the nearest water feature) | time-invariant | `geo` |
-| `tiger_proximity` | TIGER Road Distance | line (distance to the nearest road) | yearly | `geo` |
+| Key | Source | Spatial data | Time step | Years | Extras |
+| --- | --- | --- | --- | --- | --- |
+| `walkability` | EPA Walkability Index | polygon (block group) | time-invariant | 2016 | `geo`, `rda` |
+| `cbp_zcta5` | Community Organization Density | polygon (ZCTA, county fallback) | yearly | 2013–2019 | `geo`, `rda` |
+| `fara_tract` | FARA Food Access | polygon (census tract) | yearly | 2013–2019 | `geo`, `rda` |
+| `ndi` | Neighborhood Deprivation Index | polygon (block group, 2010 and 2020) | yearly | 2012–2022 | `geo`, `rda` |
+| `faqsd` | EPA FAQSD Air Quality | polygon (census tract) | daily | 2013–2022 | `geo` |
+| `noise` | NPS Soundscape Noise | raster (270 m) | time-invariant | 2015 | `geo` |
+| `vnl` | VIIRS Nighttime Lights | raster (15″) | yearly | 2013–2021 | `geo` |
+| `acag` | ACAG PM2.5 Composition | raster (0.01°) | biweekly | 2013–2023 | `geo`, `nc` |
+| `temis` | TEMIS UV Exposure | raster (0.25°) | daily | 2013–2025 | `geo`, `hdf4` |
+| `nhd_bluespace` | NHD Bluespace | line (distance to the nearest water feature) | time-invariant | 2024 | `geo` |
+| `tiger_proximity` | TIGER Road Distance | line (distance to the nearest road) | yearly | 2013–2019 | `geo` |
 
 ## Command line
 

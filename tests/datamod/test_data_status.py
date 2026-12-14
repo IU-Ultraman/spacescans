@@ -242,7 +242,9 @@ def test_real_manifest_statuses_for_an_empty_dir(data_dir):
     man = load_manifest()
     total = sum(a.bytes for a in man.artifacts.values() if a.available)
     assert rep.dataset("bg_boundaries").download_bytes == 1336811339
-    assert rep.download_bytes <= total + 10 ** 11
+    # the mirror's archives plus the two scripted provider downloads, by the manifest's
+    # estimates: TEMIS 2013-2025 and ACAG 2013-2023
+    assert rep.download_bytes == total + 59_290_000_000 + 44_190_000_000
 
 
 def test_partly_mirrored_dataset_still_suggests_a_fetch(mini_manifest, data_dir, archive):

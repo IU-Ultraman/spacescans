@@ -15,6 +15,10 @@
     "states51": ["01", "02", "04", "05", "06", "08", "09", "10", "11", "12", "13", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "44", "45", "46", "47", "48", "49", "50", "51", "53", "54", "55", "56"],
     "shapefile_parts": ["shp", "shx", "dbf", "prj"],
     "years_2013_2019": {"range": [2013, 2019]},
+    "years_2013_2021": {"range": [2013, 2021]},
+    "years_2013_2022": {"range": [2013, 2022]},
+    "years_2013_2023": {"range": [2013, 2023]},
+    "years_2013_2025": {"range": [2013, 2025]},
     "temis_vars": ["uvddc", "uvdec", "uvdvc", "uvief"],
     "acag_dirs": ["PM25", "PM25_bm", "BC", "BC_bm", "DUST", "DUST_bm", "NH4", "NH4_bm", "NO3", "NO3_bm", "OM", "OM_bm", "SO4", "SO4_bm", "SS", "SS_bm"],
     "faqsd_kinds": ["ozone_daily_8hour_maximum", "pm25_daily_average"],
@@ -254,6 +258,42 @@
       "files": 3,
       "roots": ["FAQSD/C4"],
       "note": "EPA's 2019 ozone (8-hour maximum) and PM2.5 (daily average) files under their published names, unpacked, and MANIFEST_faqsd_2019_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2020_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "c4819207fccef1d6903702a23d6b38236240dc6d510a9117beaee6a241623244",
+      "bytes": 927785438,
+      "extracted_bytes": 3439227093,
+      "payload_bytes": 3439227093,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2020 ozone (8-hour maximum) and PM2.5 (daily average) files on 2010 census tracts (EPA's *_2010_census files; its default files for this year use 2020 tracts), unpacked under the names of the earlier years, and MANIFEST_faqsd_2020_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2021_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "7bf2b43c7d4703834cb1379f4e7b4b793f63dc1c92704ba8acffd0bd37d763b3",
+      "bytes": 925435933,
+      "extracted_bytes": 3429830303,
+      "payload_bytes": 3429830303,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2021 ozone (8-hour maximum) and PM2.5 (daily average) files on 2010 census tracts (EPA's *_2010_census files; its default files for this year use 2020 tracts), unpacked under the names of the earlier years, and MANIFEST_faqsd_2021_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
+    },
+    "faqsd_2022_v1.tar.gz": {
+      "kind": "tar",
+      "status": "available",
+      "mirror": "iu-onedrive",
+      "sha256": "96b592c683d8d8715027626e1c1c34def5099b67da2641c71b50326fcf97bea0",
+      "bytes": 925003166,
+      "extracted_bytes": 3429830303,
+      "payload_bytes": 3429830303,
+      "files": 3,
+      "roots": ["FAQSD/C4"],
+      "note": "EPA's 2022 ozone (8-hour maximum) and PM2.5 (daily average) files on 2010 census tracts (EPA's *_2010_census files; its default files for this year use 2020 tracts), unpacked under the names of the earlier years, and MANIFEST_faqsd_2022_v1.txt (EPA's URLs, licence, and each file's bytes, sha256 and rows)."
     }
   },
   "datasets": {
@@ -442,7 +482,7 @@
       "attribution": "None required."
     },
     "vnl": {
-      "title": "VIIRS Nighttime Lights, VNL v2.1 annual average_masked, 2013-2019",
+      "title": "VIIRS Nighttime Lights, VNL v2.1 annual average_masked, 2013-2021",
       "acquire": "provider-manual",
       "provider": "Earth Observation Group (EOG), Payne Institute for Public Policy, Colorado School of Mines",
       "license": "CC BY 4.0, per EOG's licence document",
@@ -458,19 +498,19 @@
       },
       "instructions": [
         "Create a free EOG account at https://eogdata.mines.edu/products/vnl/ and sign in (spacescans does not automate the login).",
-        "Download the annual global VNL v2.1 'average_masked' file for each year 2013-2019: VNL_v21_npp_{year}_global_vcmcfg_c202205302300.average_masked.dat.tif.gz for 2013 and VNL_v21_npp_{year}_global_vcmslcfg_c202205302300.average_masked.dat.tif.gz for 2014-2019.",
+        "Download the annual global VNL v2.1 'average_masked' file for each year 2013-2021 (2021 is the last year of v2.1): VNL_v21_npp_{year}_global_vcmcfg_c202205302300.average_masked.dat.tif.gz for 2013 and VNL_v21_npp_{year}_global_vcmslcfg_c202205302300.average_masked.dat.tif.gz for 2014-2021.",
         "gunzip each file and place the .tif files, with their original names, in <data_dir>/VNL/C3/. Keep exactly one file per year: the reader reads every *.tif in that folder.",
-        "Each unpacked file is about 11.6 GB (about 81 GB for the 7 years)."
+        "Each unpacked file is about 11.6 GB (about 105 GB for the 9 years)."
       ],
-      "estimate": {"disk_bytes": 81292248574},
+      "estimate": {"disk_bytes": 104518605310},
       "layout": [
         {"rule": "files", "path": "VNL/C3/VNL_v21_npp_2013_global_vcmcfg_c202205302300.average_masked.dat.tif",
          "reference_bytes": {"VNL/C3/VNL_v21_npp_2013_global_vcmcfg_c202205302300.average_masked.dat.tif": 11613178366}},
-        {"rule": "one_per", "dir": "VNL/C3", "regex": "^VNL_v21_npp_(?P<year>\\d{4})_global_[a-z]+_c\\d{12}\\.average_masked\\.dat\\.tif$", "group": "year", "values": "@years_2013_2019", "warn_other": "*.tif"}
+        {"rule": "one_per", "dir": "VNL/C3", "regex": "^VNL_v21_npp_(?P<year>\\d{4})_global_[a-z]+_c\\d{12}\\.average_masked\\.dat\\.tif$", "group": "year", "values": "@years_2013_2021", "warn_other": "*.tif"}
       ]
     },
     "temis_uv_raw": {
-      "title": "KNMI TEMIS daily UV (uvief, uvdec, uvdvc, uvddc), raw HDF4 files, 2013-2019",
+      "title": "KNMI TEMIS daily UV (uvief, uvdec, uvdvc, uvddc), raw HDF4 files, 2013-2025",
       "acquire": "provider-scripted",
       "provider": "KNMI / ESA, Tropospheric Emission Monitoring Internet Service (TEMIS)",
       "license": "Free use with credits; redistribution not granted",
@@ -486,16 +526,16 @@
       },
       "instructions": [
         "spacescans data fetch --dataset temis_uv_raw --accept-terms knmi-temis downloads them for you (one file at a time from KNMI's CloudFront mirror; already present days are skipped). Or by hand:",
-        "Download the daily files {var}YYYYMMDD.hdf for var in uvief, uvdec, uvdvc, uvddc and the years 2013-2019 (about 10,220 files, about 31.6 GB) from the KNMI archive; the mirror https://d1qb6yzwaaq4he.cloudfront.net/uvradiation/v2.0/{year}/{mm}/{var}YYYYMMDD.hdf serves the same files.",
+        "Download the daily files {var}YYYYMMDD.hdf for var in uvief, uvdec, uvdvc, uvddc and the years 2013-2025 (18,988 files, about 59.3 GB) from the KNMI archive; the mirror https://d1qb6yzwaaq4he.cloudfront.net/uvradiation/v2.0/{year}/{mm}/{var}YYYYMMDD.hdf serves the same files.",
         "Place them as <data_dir>/TEMIS/C4/raw/{var}/{year}/{var}YYYYMMDD.hdf.",
         "2016-02-29 is missing upstream for all four variables; that gap is expected.",
-        "Reading needs the hdf4 extra (pyhdf). The first run converts the files to <data_dir>/TEMIS/C4/converted/, so the data directory must be writable then."
+        "Reading needs the hdf4 extra (pyhdf). The first run converts the files to <data_dir>/TEMIS/C4/converted/, and a later run converts years added since, so the data directory must be writable then."
       ],
-      "estimate": {"download_bytes": 31580000000, "disk_bytes": 31580000000},
+      "estimate": {"download_bytes": 59290000000, "disk_bytes": 59290000000},
       "download": {"method": "daily", "url": "https://d1qb6yzwaaq4he.cloudfront.net/uvradiation/v2.0/{year}/{mm}/{var}{yyyymmdd}.hdf", "range": true, "magic": "0e031301",
                    "note": "KNMI's CloudFront distribution of the TEMIS UV archive v2.0; Range is honoured."},
       "layout": [
-        {"rule": "daily", "path": "TEMIS/C4/raw/{var}/{year}/{var}{yyyymmdd}.hdf", "vars": {"var": "@temis_vars"}, "years": "@years_2013_2019", "known_gaps": ["20160229"], "magic": "0e031301"}
+        {"rule": "daily", "path": "TEMIS/C4/raw/{var}/{year}/{var}{yyyymmdd}.hdf", "vars": {"var": "@temis_vars"}, "years": "@years_2013_2025", "known_gaps": ["20160229"], "magic": "0e031301"}
       ]
     },
     "temis_uv_converted": {
@@ -510,11 +550,11 @@
       ],
       "layout": [
         {"rule": "files", "path": "TEMIS/C4/converted/manifest.json"},
-        {"rule": "files", "path": "TEMIS/C4/converted/{var}_{year}.parquet", "vars": {"var": "@temis_vars", "year": "@years_2013_2019"}}
+        {"rule": "files", "path": "TEMIS/C4/converted/{var}_{year}.parquet", "vars": {"var": "@temis_vars", "year": "@years_2013_2025"}}
       ]
     },
     "acag": {
-      "title": "ACAG V5.NA.05 / V5.NA.05.02 surface PM2.5 and composition, biweekly 0.01 degree NetCDF, 2013-2019 (plain and FromBiomass)",
+      "title": "ACAG V5.NA.05 / V5.NA.05.02 surface PM2.5 and composition, biweekly 0.01 degree NetCDF, 2013-2023 (plain and FromBiomass)",
       "acquire": "provider-scripted",
       "provider": "Atmospheric Composition Analysis Group (ACAG), Washington University in St. Louis",
       "license": "CC BY 4.0, per the provider's V5.NA.05 page: \"Sat PM₂.₅ data V5.NA.05/V5.NA.05.02 are licensed under CC BY 4.0\"",
@@ -530,15 +570,15 @@
       },
       "instructions": [
         "spacescans data fetch --dataset acag --accept-terms acag-v5na05 downloads them for you from ACAG's public archive on Amazon S3 (bucket satpmdata, linked from the V5.NA.05 page of satpm.org), one file at a time; already present files are skipped. Or by hand:",
-        "From the V5.NA.05 page of satpm.org (under Archive), download V5.NA.05 (total PM2.5) and V5.NA.05.02 (BC, DUST, NH4, NO3, OM, SO4, SS), biweekly NetCDF, years 2013-2019, each in the plain and the FromBiomass variant: 16 folders x 182 files = 2,912 files, about 27.4 GB.",
+        "From the V5.NA.05 page of satpm.org (under Archive), download V5.NA.05 (total PM2.5) and V5.NA.05.02 (BC, DUST, NH4, NO3, OM, SO4, SS), biweekly NetCDF, years 2013-2023 (2023 is the last year of V5.NA.05), each in the plain and the FromBiomass variant: 16 folders x 286 files = 4,576 files, about 44.2 GB.",
         "Place plain files in <data_dir>/ACAG/C4/xNorthAmerica/{SPECIES}/BiWeekly/ and FromBiomass files in <data_dir>/ACAG/C4/xNorthAmerica/{SPECIES}_bm/BiWeekly/, SPECIES in PM25, BC, DUST, NH4, NO3, OM, SO4, SS; spacescans data import acag <files or folders> sorts them by name.",
         "Reading needs the nc extra (xarray, netCDF4)."
       ],
-      "estimate": {"download_bytes": 27360000000, "disk_bytes": 27360000000},
+      "estimate": {"download_bytes": 44190000000, "disk_bytes": 44190000000},
       "import": [
         {"regex": "^V5NA05(?:\\.02)?\\.Hybrid(?P<species>PM25|BC|DUST|NH4|NO3|OM|SO4|SS)(?:-(?P=species))?(?P<variant>\\.FromBiomass)?\\.xNorthAmerica\\.(?P<year>\\d{4})\\d{3}-\\d{7}\\.nc$",
          "target": "ACAG/C4/xNorthAmerica/{species}{variant}/BiWeekly/{name}", "map": {"variant": {"": "", ".FromBiomass": "_bm"}},
-         "years": "@years_2013_2019", "year_group": "year", "magic": "894844460d0a1a0a"}
+         "years": "@years_2013_2023", "year_group": "year", "magic": "894844460d0a1a0a"}
       ],
       "download": {"method": "s3", "base": "https://satpmdata.s3.amazonaws.com", "range": true, "magic": "894844460d0a1a0a",
                    "note": "ACAG's archive, linked from the V5.NA.05 page of satpm.org, is the public S3 bucket satpmdata. Each folder below is listed with ListObjectsV2 (delimiter '/', so its ASCII subfolder is not listed) and every listed .nc is routed by the import rule; other years and files are skipped. Up to 0.3.6 the files came from four WashU Box shares, which answered HTTP 404 on 2026-12-11; the S3 files have the same names and sizes.",
@@ -549,13 +589,14 @@
                      {"path": "archive/V5NA0502/GWR{species}FromBiomass/Biweekly/xNorthAmerica/", "vars": {"species": ["BC", "DUST", "NH4", "NO3", "OM", "SO4", "SS"]}}
                    ]},
       "layout": [
-        {"rule": "count", "dir": "ACAG/C4/xNorthAmerica/{dir}/BiWeekly", "glob": "*.nc", "vars": {"dir": "@acag_dirs"}, "expect": 182, "regex": "\\.(\\d{7})-(\\d{7})\\.nc$", "magic": "894844460d0a1a0a"}
+        {"rule": "count", "dir": "ACAG/C4/xNorthAmerica/{dir}/BiWeekly", "glob": "*.nc", "vars": {"dir": "@acag_dirs"}, "expect": 286, "regex": "\\.(\\d{7})-(\\d{7})\\.nc$", "magic": "894844460d0a1a0a"}
       ]
     },
     "faqsd": {
-      "title": "US EPA FAQSD daily ozone (8-hour maximum) and PM2.5 (daily average) by 2010 census tract, 2013-2019",
+      "title": "US EPA FAQSD daily ozone (8-hour maximum) and PM2.5 (daily average) by 2010 census tract, 2013-2022",
       "acquire": "mirror",
-      "artifacts": ["faqsd_2013_v1.tar.gz", "faqsd_2014_v1.tar.gz", "faqsd_2015_v1.tar.gz", "faqsd_2016_v1.tar.gz", "faqsd_2017_v1.tar.gz", "faqsd_2018_v1.tar.gz", "faqsd_2019_v1.tar.gz"],
+      "artifacts": ["faqsd_2013_v1.tar.gz", "faqsd_2014_v1.tar.gz", "faqsd_2015_v1.tar.gz", "faqsd_2016_v1.tar.gz", "faqsd_2017_v1.tar.gz", "faqsd_2018_v1.tar.gz", "faqsd_2019_v1.tar.gz",
+                    "faqsd_2020_v1.tar.gz", "faqsd_2021_v1.tar.gz", "faqsd_2022_v1.tar.gz"],
       "provider": "US EPA, Fused Air Quality Surfaces Using Downscaling (FAQSD), via RSIG",
       "license": "US federal public domain",
       "redistribution": "allowed",
@@ -569,13 +610,13 @@
         "summary": "Public domain. Since 0.3.8 the files come from the project mirror and need no acceptance; --accept-terms epa-faqsd is still accepted, so earlier commands run unchanged."
       },
       "instructions": [
-        "spacescans data fetch --dataset faqsd downloads them from the project mirror: one archive per year (7 archives, about 6.6 GB), resumable and checked against its sha256, unpacked into <data_dir>/FAQSD/C4/ under the names EPA publishes (about 23.3 GB). Or by hand from EPA:",
-        "Download https://ofmpub.epa.gov/rsig/rsigserver?data/FAQSD/outputs/{year}_{kind}.txt.gz for year 2013-2019 and kind ozone_daily_8hour_maximum, pm25_daily_average (14 files, about 6.5 GB compressed).",
+        "spacescans data fetch --dataset faqsd downloads them from the project mirror: one archive per year (10 archives, about 9.3 GB), resumable and checked against its sha256, unpacked into <data_dir>/FAQSD/C4/ (about 33.6 GB). Or by hand from EPA:",
+        "Download https://ofmpub.epa.gov/rsig/rsigserver?data/FAQSD/outputs/{year}_{kind}.txt.gz for year 2013-2019 and {year}_{kind}_2010_census.txt.gz for year 2020-2022, kind ozone_daily_8hour_maximum and pm25_daily_average (20 files, about 9.3 GB compressed). From 2020 EPA's files without _2010_census are on 2020 census tracts, which this catalog does not link.",
         "EPA's server ignores Range requests and streams at about 0.25 MB/s, so each 470 MB file needs one unbroken connection of about 30 minutes; never cap a download below about 3 hours.",
-        "gunzip each file into <data_dir>/FAQSD/C4/{year}_{kind}.txt and keep the names exactly as published (about 23.3 GB unpacked)."
+        "gunzip each file into <data_dir>/FAQSD/C4/{year}_{kind}.txt: the 2013-2019 names as published, the 2020-2022 names without _2010_census (about 33.6 GB unpacked)."
       ],
       "layout": [
-        {"rule": "files", "path": "FAQSD/C4/{year}_{kind}.txt", "vars": {"year": "@years_2013_2019", "kind": "@faqsd_kinds"},
+        {"rule": "files", "path": "FAQSD/C4/{year}_{kind}.txt", "vars": {"year": "@years_2013_2022", "kind": "@faqsd_kinds"},
          "reference_bytes": {
            "FAQSD/C4/2013_ozone_daily_8hour_maximum.txt": 1714914273,
            "FAQSD/C4/2013_pm25_daily_average.txt": 1714914263,
@@ -590,7 +631,13 @@
            "FAQSD/C4/2018_ozone_daily_8hour_maximum.txt": 1714914273,
            "FAQSD/C4/2018_pm25_daily_average.txt": 1714914263,
            "FAQSD/C4/2019_ozone_daily_8hour_maximum.txt": 1714914273,
-           "FAQSD/C4/2019_pm25_daily_average.txt": 1714914263
+           "FAQSD/C4/2019_pm25_daily_average.txt": 1714914263,
+           "FAQSD/C4/2020_ozone_daily_8hour_maximum.txt": 1719612668,
+           "FAQSD/C4/2020_pm25_daily_average.txt": 1719612658,
+           "FAQSD/C4/2021_ozone_daily_8hour_maximum.txt": 1714914273,
+           "FAQSD/C4/2021_pm25_daily_average.txt": 1714914263,
+           "FAQSD/C4/2022_ozone_daily_8hour_maximum.txt": 1714914273,
+           "FAQSD/C4/2022_pm25_daily_average.txt": 1714914263
          }}
       ]
     }

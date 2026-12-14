@@ -13,9 +13,10 @@ in the box lon -125..-66, lat 24..50 (any other region counts every point
 as inside). The keys say ``patients_*`` as in the web, but they count
 episodes (cohort rows), not distinct patients.
 
-This is an estimate from the catalog's years and a bounding box. The
-years a template computes can be narrower than the catalog's (NDI: catalog
-2012-2022, computed 2013-2019), and the box includes some non-US land.
+This is an estimate from the catalog's years and a bounding box: the box
+includes some non-US land. (Until 0.3.8 the years a template linked could
+also be narrower than the catalog's: the NDI's catalog entry said 2012-2022
+and its template linked 2013-2019. A test now holds the two equal.)
 """
 from __future__ import annotations
 

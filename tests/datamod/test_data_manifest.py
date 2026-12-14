@@ -30,6 +30,10 @@ FAQSD_ARCHIVES = {
     "faqsd_2017_v1.tar.gz": ("de248e7768fb18691852514b409968bb120294d775ee4382ccee0f623d4baec7", 927114007),
     "faqsd_2018_v1.tar.gz": ("151083b40a4d17afd60ece21ac3f379f3104a59e1005b0f922a701edb96f5ac5", 927078630),
     "faqsd_2019_v1.tar.gz": ("b7ca55f35d1ea3fcc6968c16a63bd7afadeda8ed5d628d9ea6f467adae1cfd86", 925576444),
+    # 2020-2022: EPA's files on 2010 census tracts, on the mirror since 2026-12-14
+    "faqsd_2020_v1.tar.gz": ("c4819207fccef1d6903702a23d6b38236240dc6d510a9117beaee6a241623244", 927785438),
+    "faqsd_2021_v1.tar.gz": ("7bf2b43c7d4703834cb1379f4e7b4b793f63dc1c92704ba8acffd0bd37d763b3", 925435933),
+    "faqsd_2022_v1.tar.gz": ("96b592c683d8d8715027626e1c1c34def5099b67da2641c71b50326fcf97bea0", 925003166),
 }
 # Value tables committed in spacescans-web, on the mirror since 2026-10-23.
 VALUE_TABLES = {
@@ -182,8 +186,9 @@ def test_template_expansion():
 
 
 def test_faqsd_archives_and_plan(tmp_path):
-    """FAQSD (0.3.8): seven yearly archives on the mirror, each EPA's two files of its year plus
-    a small MANIFEST; a fetch from an empty directory needs no terms."""
+    """FAQSD: one archive a year on the mirror (2013-2019 since 0.3.8, 2020-2022 since 0.3.9),
+    each EPA's two files of its year plus a small MANIFEST; a fetch from an empty directory
+    needs no terms."""
     from spacescans.data import plan
     m = load_manifest()
     raw = json.loads(MANIFEST_PATH.read_text())
@@ -204,13 +209,13 @@ def test_faqsd_archives_and_plan(tmp_path):
 
 def test_faqsd_files_in_place_are_used_and_a_gap_fetches_every_archive(tmp_path):
     """Files already in place (for example from EPA through 0.3.7) are used as they are; a
-    directory that lacks some years fetches all seven archives (the layout is checked per
+    directory that lacks some years fetches every archive (the layout is checked per
     dataset, and the archives share FAQSD/C4)."""
     from spacescans.data import plan, status
     m = load_manifest()
     c4 = tmp_path / "FAQSD" / "C4"
     c4.mkdir(parents=True)
-    for year in range(2013, 2020):
+    for year in range(2013, 2023):
         for kind in ("ozone_daily_8hour_maximum", "pm25_daily_average"):
             (c4 / f"{year}_{kind}.txt").write_text("Date,FIPS,Longitude,Latitude,v,v_stderr\n")
     d = status(datasets=["faqsd"], data_dir=tmp_path, manifest=m).dataset("faqsd")

@@ -21,7 +21,7 @@ exposure:                            # C4: 4 UV vars × 7 yrs × 365 days = 10,2
   date_col: date
 
 time:
-  years: [2013, 2014, 2015, 2016, 2017, 2018, 2019]
+  years: [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
   temporal_resolution: daily
   temporal_mode: yearly
   output_grouping: patient            # Sprint 10 A2: preserve v1 CLI default for gridded

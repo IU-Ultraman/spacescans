@@ -102,7 +102,7 @@ def test_acag_files_and_folders_are_sorted_into_species_folders(tmp_path, data_d
         name = rel.rsplit("/", 1)[-1]
         assert got[name][:2] == ("placed", target), got[name]
         assert (data_dir / target).read_bytes() == HDF5 + b"netcdf4"
-    assert got[old_year.name][0] == "rejected" and "outside 2013-2019" in got[old_year.name][2]
+    assert got[old_year.name][0] == "rejected" and "outside 2013-2023" in got[old_year.name][2]
     assert got[html.name][0] == "rejected" and "signature" in got[html.name][2]
     assert len(rep.items) == 5 and not rep.ok           # no AppleDouble or .DS_Store items
     d = rep.status.dataset("acag")
